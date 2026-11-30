@@ -37,8 +37,63 @@ export function parseGetal(tekst) {
   return Number.isFinite(n) ? n : null
 }
 
+// Rekensom zoals "12,50 * 1,15 + 3" of "=(100+20)/4" -> getal. Getallen in
+// dezelfde notatie als parseGetal; bewerkingen + - * / (ook x en ×) en haakjes.
+// Geen eval: een kleine parser, zodat er alleen gerekend kan worden.
+// Geeft '' bij lege invoer en null als het geen geldige som is.
+export function berekenSom(tekst) {
+  const t = String(tekst).trim().replace(/^=/, '').replace(/\s/g, '')
+  if (t === '') return ''
+  const tokens = t.match(/[\d.,]+|[-+*/x×:()]/gi)
+  if (!tokens || tokens.join('') !== t) return null
+  let pos = 0
+  const kijk = () => tokens[pos]
+
+  function getal() {
+    const tok = tokens[pos++]
+    if (tok === '(') {
+      const n = som()
+      if (tokens[pos++] !== ')') throw new Error()
+      return n
+    }
+    if (tok === '-') return -getal()
+    if (tok === '+') return getal()
+    const n = tok == null ? null : parseGetal(tok)
+    if (n === null || n === '') throw new Error()
+    return n
+  }
+  function product() {
+    let n = getal()
+    while (['*', '/', 'x', 'X', '×', ':'].includes(kijk())) {
+      const op = tokens[pos++]
+      const rechts = getal()
+      n = op === '/' || op === ':' ? n / rechts : n * rechts
+    }
+    return n
+  }
+  function som() {
+    let n = product()
+    while (kijk() === '+' || kijk() === '-') {
+      const op = tokens[pos++]
+      const rechts = product()
+      n = op === '+' ? n + rechts : n - rechts
+    }
+    return n
+  }
+
+  try {
+    const n = som()
+    if (pos !== tokens.length || !Number.isFinite(n)) return null
+    // Afronden op 6 decimalen tegen 0,1+0,2 = 0,30000000000000004.
+    return Math.round(n * 1e6) / 1e6
+  } catch {
+    return null
+  }
+}
+
 // Getalcel zoals in Axapta: toont "1.900,00", bij het bewerken het kale getal.
-export function GetalCel({ value, decimalen = 2, maxDecimalen = decimalen, onCommit, rij, kolom }) {
+// Met `rekenen` mag je ook een rekensom invullen; de uitkomst wordt het getal.
+export function GetalCel({ value, decimalen = 2, maxDecimalen = decimalen, onCommit, rij, kolom, rekenen = false }) {
   const [bewerken, setBewerken] = useState(null)
   const leeg = value === '' || value == null
   const weergave = leeg
@@ -48,7 +103,8 @@ export function GetalCel({ value, decimalen = 2, maxDecimalen = decimalen, onCom
   return (
     <input
       type="text"
-      inputMode="decimal"
+      inputMode={rekenen ? 'text' : 'decimal'}
+      title={rekenen ? 'Vul een getal of een rekensom in, bijv. 12,50 * 1,15 + 3' : undefined}
       data-rij={rij}
       data-kolom={kolom}
       value={bewerken ?? weergave}
@@ -60,7 +116,7 @@ export function GetalCel({ value, decimalen = 2, maxDecimalen = decimalen, onCom
       }}
       onChange={(e) => setBewerken(e.target.value)}
       onBlur={() => {
-        const n = parseGetal(bewerken ?? '')
+        const n = (rekenen ? berekenSom : parseGetal)(bewerken ?? '')
         setBewerken(null)
         if (n !== null) onCommit(n)
       }}

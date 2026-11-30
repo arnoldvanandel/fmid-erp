@@ -512,6 +512,7 @@ export default function ArtikelAanbiedingForm({ aanbieding: start, onDone }) {
                       value={prijs}
                       decimalen={2}
                       maxDecimalen={4}
+                      rekenen
                       onCommit={(v) => getalRegel(r, 'prijs', v, prijs)}
                     />
                   </td>
@@ -597,6 +598,7 @@ export default function ArtikelAanbiedingForm({ aanbieding: start, onDone }) {
                   value={nieuweRegel.prijs}
                   decimalen={2}
                   maxDecimalen={4}
+                  rekenen
                   onCommit={(v) => setNieuweRegel({ prijs: v })}
                 />
               </td>
