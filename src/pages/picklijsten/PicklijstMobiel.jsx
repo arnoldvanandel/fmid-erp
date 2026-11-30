@@ -791,7 +791,7 @@ function StapKaart({ stap, invoer, scan, melding, nulBezig, onScan, onInvoer, on
               {altTekst ? ` (${altTekst})` : ''}
               .
               {Math.abs(altInfo.exact - altInfo.voorgesteld) > 0.001
-                ? ` Na de eerste keus blijven er ${aantal(altInfo.exact)} open; dat is afgerond naar hele zakjes.`
+                ? ` Na de eerste keus blijven er ${aantal(altInfo.exact)} open; voor Bonhoff afgerond naar hele zakjes.`
                 : ''}
               {Math.abs(altSom - altInfo.voorgesteld) > 0.001 ? ` Ingevuld: ${aantal(altSom)}.` : ''}
             </div>

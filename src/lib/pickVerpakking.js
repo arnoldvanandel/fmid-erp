@@ -76,13 +76,15 @@ export function bonfixLocaties(stap) {
   return (stap?.locaties || []).filter((l) => l.isAlternatief)
 }
 
-// Alleen een BON-artikel wordt naar hele zakjes afgerond.
-function zakAlternatief(locs) {
+// Alleen bij Bonhoff wordt een BON-alternatief naar hele zakjes afgerond.
+function zakAlternatief(stap) {
+  if (!stap?.bonEerst) return 0
+  const locs = bonhoffLocaties(stap)
   return locs[0]?.isBonfix ? Number(locs[0].stuksPerZak) || 0 : 0
 }
 
 export function alternatiefTePakken(stap, eersteGepakt) {
-  return bonfixTePakken(stap.totaalOpen, eersteGepakt, zakAlternatief(bonfixLocaties(stap)))
+  return bonhoffTePakken(stap.totaalOpen, eersteGepakt, zakAlternatief(stap))
 }
 
 export function somInvoer(locaties, waarden) {
