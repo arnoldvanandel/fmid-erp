@@ -28,6 +28,15 @@ service firebase.storage {
     // PDF-documenten per artikel (zie ook artikeldocumenten in firestore.rules
     // voor de metadata). Iedere goedgekeurde gebruiker mag uploaden/lezen,
     // verwijderen is voorbehouden aan admins.
+    // Offerte-PDF die na het mailen naar het FMI Tech-portaal gaat.
+    match /fmitech-offertes/{fileName} {
+      allow read: if isActive();
+      allow create, update: if isActive()
+        && request.resource.size < 15 * 1024 * 1024
+        && request.resource.contentType == 'application/pdf';
+      allow delete: if isAdmin();
+    }
+
     match /artikelen/{artikelId}/{fileName} {
       allow read: if isActive();
       allow create: if isActive()

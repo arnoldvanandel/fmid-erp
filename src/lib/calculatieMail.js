@@ -1,5 +1,6 @@
 import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/firestore'
-import { db } from '../firebase'
+import { ref, uploadBytes } from 'firebase/storage'
+import { db, storage } from '../firebase'
 import AanbiedingDocument, { AANBIEDING_TITEL } from '../pages/calculaties/AanbiedingDocument'
 import { MAIL_FONT, maakPdfBase64, standaardHandtekening, tekstNaarHtml } from './inkooporderMail'
 
@@ -48,6 +49,9 @@ export function aanbiedingMailTekst({ gegevens, gebruiker, handtekening }) {
   return (
     `${t.aanhef(c.contactpersoon?.trim())}\n\n` +
     `${t.tekst(c.calculatienummer, c.referentie?.trim(), artikel)}\n\n` +
+    (c.fmitechAkkoordUrl
+      ? `Akkoord geven kan via deze link. Dat is ook akkoord met de voorwaarden:\n${c.fmitechAkkoordUrl}\n\n`
+      : '') +
     (handtekening?.trim() || standaardHandtekening(c.behandeldDoor || gebruiker))
   )
 }
@@ -60,19 +64,41 @@ export async function mailAanbieding({ gegevens, ontvangers, tekst, gebruiker, g
   const cc = gebruikerEmail && !aan.includes(gebruikerEmail) ? [gebruikerEmail] : []
   const c = gegevens.calculatie
   const titel = aanbiedingTitel(gegevens)
-  const bericht = tekst?.trim() || aanbiedingMailTekst({ gegevens, gebruiker, handtekening })
+  let bericht = tekst?.trim() || aanbiedingMailTekst({ gegevens, gebruiker, handtekening })
+  if (c.fmitechAkkoordUrl && !bericht.includes(c.fmitechAkkoordUrl)) {
+    bericht += `\n\nAkkoord geven kan via deze link. Dat is ook akkoord met de voorwaarden:\n${c.fmitechAkkoordUrl}`
+  }
+  const akkoordHtml = c.fmitechAkkoordUrl
+    ? `<p style="margin-top:16px"><a href="${String(c.fmitechAkkoordUrl).replace(/"/g, '')}" style="display:inline-block;padding:12px 22px;background:#166534;color:#ffffff;text-decoration:none;font-weight:700">Akkoord geven</a></p>`
+    : ''
 
-  const ref = await addDoc(collection(db, 'mail'), {
+  const pdfBase64 = await maakPdfBase64(gegevens, AanbiedingDocument)
+  // FMI Tech-aanvragen: PDF altijd naar Storage, zodat het portaal prijzen,
+  // PDF en "Offerte versturen" (FMI Tech-sjabloon) krijgt.
+  const naarFmitech = c.bron === 'fmitech'
+    || Boolean(c.fmitechAanvraagNummer)
+    || /^AAN-\d+/i.test(String(c.referentie || '').trim())
+  let offerteStoragePath = ''
+  if (naarFmitech) {
+    if (!storage) {
+      throw new Error('Cloud Storage is nodig om de offerte in het FMI Tech-portaal te zetten.')
+    }
+    offerteStoragePath = `fmitech-offertes/${c.id}.pdf`
+    const bytes = Uint8Array.from(atob(pdfBase64), (ch) => ch.charCodeAt(0))
+    await uploadBytes(ref(storage, offerteStoragePath), bytes, { contentType: 'application/pdf' })
+  }
+
+  const mailRef = await addDoc(collection(db, 'mail'), {
     to: aan,
     cc,
     message: {
       subject: `${titel} - F.M.I. Dussen B.V.`,
       text: bericht,
-      html: `<div style="${MAIL_FONT};color:#000">${tekstNaarHtml(bericht)}</div>`,
+      html: `<div style="${MAIL_FONT};color:#000">${tekstNaarHtml(bericht)}${akkoordHtml}</div>`,
       attachments: [
         {
           filename: `${titel}.pdf`,
-          content: await maakPdfBase64(gegevens, AanbiedingDocument),
+          content: pdfBase64,
           encoding: 'base64',
           contentType: 'application/pdf',
         },
@@ -88,9 +114,15 @@ export async function mailAanbieding({ gegevens, ontvangers, tekst, gebruiker, g
     gemaildNaar: aan,
     gemaildCc: cc,
     gemaildOp: serverTimestamp(),
-    mailId: ref.id,
+    mailId: mailRef.id,
     mailTekst: bericht,
+    ...(offerteStoragePath
+      ? {
+          offerteStoragePath,
+          fmitechSyncTeller: (Number(c.fmitechSyncTeller) || 0) + 1,
+        }
+      : {}),
     ...(c.status === 'concept' ? { status: 'verstuurd' } : {}),
   })
-  return { aan, cc, mailId: ref.id }
+  return { aan, cc, mailId: mailRef.id }
 }

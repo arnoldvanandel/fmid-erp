@@ -5,8 +5,9 @@ import { defineSecret, defineString } from 'firebase-functions/params'
 import { logger } from 'firebase-functions'
 import nodemailer from 'nodemailer'
 import { postnlLabel } from './postnlLabel.js'
+import { importeerAanvraag, offerteNaarFmitech, orderUitAanvraag } from './fmitech.js'
 
-export { postnlLabel }
+export { postnlLabel, importeerAanvraag, orderUitAanvraag, offerteNaarFmitech }
 
 initializeApp()
 const db = getFirestore()

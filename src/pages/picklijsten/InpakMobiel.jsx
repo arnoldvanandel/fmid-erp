@@ -293,11 +293,30 @@ export default function InpakMobiel() {
     setMelding(null)
   }
 
-  function vorige() {
+  function vorigeItem() {
+    if (!lijst?.lijnen?.length) return
     setIndex((i) => Math.max(0, i - 1))
     setFout(null)
     setMelding(null)
     setBewerking(null)
+  }
+
+  function volgendeItem() {
+    if (!lijst?.lijnen?.length) return
+    setFout(null)
+    setMelding(null)
+    setBewerking(null)
+    const n = lijst.lijnen.length
+    if (index < n - 1) {
+      setIndex(index + 1)
+      return
+    }
+    // Op het laatste item: afronden als alles in een doos zit, anders terug naar het begin.
+    if (lijst.lijnen.every((l) => restAantal(l, verdeling) <= 1e-6)) {
+      setIndex(n)
+      return
+    }
+    setIndex(0)
   }
 
   function opnieuw() {
@@ -362,7 +381,7 @@ export default function InpakMobiel() {
             rapportFout={rapportFout}
             bewerking={bewerking}
             onRapport={openInpaklijst}
-            onVorige={vorige}
+            onVorige={vorigeItem}
             onOpnieuw={opnieuw}
             onWijzig={startWijzig}
             onBewerk={(deel) => setBewerking((h) => (h ? { ...h, ...deel } : h))}
@@ -412,28 +431,21 @@ export default function InpakMobiel() {
               </div>
             </div>
           )}
-          <div className={index > 0 ? 'inpak-voet-rij' : undefined}>
-            {index > 0 && (
-              <button type="button" className="btn btn-ghost pick-mobiel-vorige" onClick={vorige}>
-                Vorige regel
-              </button>
-            )}
-            <button type="button" className="btn btn-secondary inpak-volgende" onClick={naarVolgendeDoos}>
+          <div className="inpak-voet-rij">
+            <button type="button" className="btn btn-ghost pick-mobiel-vorige" onClick={vorigeItem} disabled={index <= 0}>
+              Vorige item
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={naarVolgendeDoos}>
               Volgende doos
             </button>
-          </div>
-          {rest <= 1e-6 ? (
-            <button
-              type="button"
-              className="btn btn-primary pick-mobiel-gepikt"
-              onClick={() => {
-                setMelding(null)
-                setIndex((i) => i + 1)
-              }}
-            >
-              {index + 1 >= lijst.lijnen.length ? 'Afronden' : 'Volgende regel'}
+            <button type="button" className="btn btn-secondary" onClick={volgendeItem}>
+              {index >= lijst.lijnen.length - 1 &&
+              lijst.lijnen.every((l) => restAantal(l, verdeling) <= 1e-6)
+                ? 'Afronden'
+                : 'Volgende item'}
             </button>
-          ) : (
+          </div>
+          {rest > 1e-6 && (
             <button type="button" className="btn btn-primary pick-mobiel-gepikt" onClick={inDoos}>
               In doos {String(doos).trim() || '…'}
             </button>
@@ -663,7 +675,7 @@ function Klaar({
           PDF inpaklijst
         </button>
         <button type="button" className="btn btn-secondary" onClick={onVorige}>
-          Laatste regel
+          Laatste item
         </button>
         <button type="button" className="btn btn-secondary" onClick={onOpnieuw}>
           Opnieuw

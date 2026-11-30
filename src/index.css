@@ -1377,7 +1377,13 @@ td .picklijst-acties {
 }
 
 .inpak-voet-rij {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.inpak-voet-rij .btn {
+  min-height: 48px;
+  font-size: 15px;
+  padding-inline: 6px;
 }
 
 .inpak-voet-velden .inpak-doos .btn,

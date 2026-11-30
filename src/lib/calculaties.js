@@ -75,10 +75,13 @@ export function klantVoorvoegsel(klant) {
   return letters.slice(0, 3)
 }
 
-// Voorstel voor ons artikelnummer: voorvoegsel + het artikelnummer van de klant.
+// Voorstel voor ons artikelnummer: de eerste 3 letters van de klant, een streepje, dan het nummer van de klant.
 export function stelArtikelnummerVoor(klant, klantArtikelnummer) {
   const nummer = String(klantArtikelnummer || '').trim()
-  return nummer ? `${klantVoorvoegsel(klant)}${nummer}` : ''
+  const prefix = klantVoorvoegsel(klant)
+  if (!nummer) return ''
+  if (!prefix || nummer.toUpperCase().startsWith(`${prefix}-`)) return nummer
+  return `${prefix}-${nummer}`
 }
 
 // ---------------------------------------------------------------------------
@@ -468,6 +471,10 @@ export function artikelAanbiedingVelden(form) {
         aantal: getal(r.aantal),
         prijs: rond(r.prijs, 4),
       }
+      if (r.fmitechRegelNummer != null && r.fmitechRegelNummer !== '') {
+        regel.fmitechRegelNummer = getal(r.fmitechRegelNummer)
+      }
+      if (r.hoofdAantal) regel.hoofdAantal = true
       if (!r.calculatie) return regel
       // Met calculatie volgt de prijs de calculatie, tenzij hij zelf is ingevuld.
       regel.calculatie = {
