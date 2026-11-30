@@ -92,12 +92,26 @@ export default function PicklijstenList() {
 
   const gefilterd = useMemo(() => {
     const delen = zoek.trim().toLowerCase().split(/\s+/).filter(Boolean)
-    if (delen.length === 0) return klanten
-    return zoekbron.filter((k) => {
-      const hay = [k.klantcode, k.naam, k.zoeknaam, k.plaats].map((v) => String(v ?? '').toLowerCase()).join(' ')
-      return delen.every((deel) => hay.includes(deel))
+    const basis =
+      delen.length === 0
+        ? zoekbron
+        : zoekbron.filter((k) => {
+            const hay = [k.klantcode, k.naam, k.zoeknaam, k.plaats]
+              .map((v) => String(v ?? '').toLowerCase())
+              .join(' ')
+            return delen.every((deel) => hay.includes(deel))
+          })
+    // Klanten met open orders staan bovenin, daarna op klantnummer.
+    return [...basis].sort((a, b) => {
+      const openA = openPerKlant[a.id] ? 1 : 0
+      const openB = openPerKlant[b.id] ? 1 : 0
+      if (openA !== openB) return openB - openA
+      return String(a.klantcode || '').localeCompare(String(b.klantcode || ''), 'nl', {
+        numeric: true,
+        sensitivity: 'base',
+      })
     })
-  }, [klanten, zoekbron, zoek])
+  }, [zoekbron, zoek, openPerKlant])
 
   const gekozen = useMemo(
     () => klanten.find((k) => k.id === gekozenId) || openPerKlant[gekozenId] || null,

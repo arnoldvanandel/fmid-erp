@@ -101,11 +101,11 @@ export default function PicklijstMobiel() {
       .then((l) => {
         if (!actief) return
         const voortgang = leesVoortgang(voortgangSleutel)
-        const stappen = l.stappen || []
         rapportIdRef.current = voortgang.rapportId
         setLijst(l)
+        // Eerder bevestigde aantallen blijven, maar de telefoon start altijd bij het eerste item.
         setGepickt(voortgang.gepickt)
-        setIndex(Math.min(voortgang.index, stappen.length))
+        setIndex(0)
       })
       .catch((err) => actief && setError(err.message))
     return () => {
