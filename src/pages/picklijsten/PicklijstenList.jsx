@@ -2,14 +2,20 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PicklijstQr } from '../../components/PicklijstQrVenster'
 import { useCollection } from '../../hooks/useCollection'
+import { periodeQuery, periodeTekst } from '../../lib/picklijst'
 
 // Startscherm: vul een klant in → genereer de gecombineerde picklijst.
 function padVan(klantId, rest = '') {
   return `/picklijsten/${encodeURIComponent(klantId)}${rest}`
 }
 
-function openPicklijst(klantId) {
-  window.open(padVan(klantId), '_blank', 'noopener,noreferrer')
+function openPicklijst(klantId, periode) {
+  window.open(padVan(klantId, periodeQuery(periode)), '_blank', 'noopener,noreferrer')
+}
+
+function vandaag() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 function openRapport(klantId) {
@@ -20,7 +26,7 @@ function openInpaklijst(klantId) {
   window.open(padVan(klantId, '/inpaklijst'), '_blank', 'noopener,noreferrer')
 }
 
-function qrVoor(klant, soort) {
+function qrVoor(klant, soort, periode) {
   const naam = [klant.klantcode, klant.naam].filter(Boolean).join(' — ')
   if (soort === 'inpakken') {
     return {
@@ -33,8 +39,10 @@ function qrVoor(klant, soort) {
   return {
     klant,
     soort: 'picken',
-    pad: padVan(klant.id, '/mobiel'),
-    inleiding: `Scan de code met de telefoon. De picklijst van ${naam} opent dan.`,
+    pad: padVan(klant.id, '/mobiel' + periodeQuery(periode)),
+    inleiding: `Scan de code met de telefoon. De picklijst van ${naam}${
+      periodeTekst(periode) ? ` (leverdatum ${periodeTekst(periode)})` : ''
+    } opent dan.`,
   }
 }
 
@@ -51,6 +59,10 @@ export default function PicklijstenList() {
   const [gekozenId, setGekozenId] = useState('')
   const [fout, setFout] = useState(null)
   const [qr, setQr] = useState(null)
+  // Datumreeks op leverdatum (zoals in Axapta); leeg = alle open regels.
+  const [van, setVan] = useState('')
+  const [tot, setTot] = useState('')
+  const periode = { van, tot }
   const qrRef = useRef(null)
 
   const openPerKlant = useMemo(() => {
@@ -146,7 +158,7 @@ export default function PicklijstenList() {
 
   function toonQr(klant, soort) {
     setFout(null)
-    setQr(qrVoor(klant, soort))
+    setQr({ klant, soort })
   }
 
   useEffect(() => {
@@ -169,7 +181,7 @@ export default function PicklijstenList() {
 
   function handleAfdrukken() {
     const k = gekozenKlant()
-    if (k) openPicklijst(k.id)
+    if (k) openPicklijst(k.id, periode)
   }
 
   function handleInpakken() {
@@ -268,6 +280,49 @@ export default function PicklijstenList() {
               </p>
             </div>
 
+            <div className="field-row">
+              <div className="field">
+                <label>Leverdatum van</label>
+                <input type="date" value={van} max={tot || undefined} onChange={(e) => setVan(e.target.value)} />
+              </div>
+              <div className="field">
+                <label>Leverdatum t/m</label>
+                <input type="date" value={tot} min={van || undefined} onChange={(e) => setTot(e.target.value)} />
+              </div>
+              <div className="field" style={{ alignSelf: 'end' }}>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
+                      setVan('')
+                      setTot(vandaag())
+                    }}
+                  >
+                    T/m vandaag
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    disabled={!van && !tot}
+                    onClick={() => {
+                      setVan('')
+                      setTot('')
+                    }}
+                  >
+                    Alle datums
+                  </button>
+                </div>
+              </div>
+            </div>
+            <p className="hint" style={{ marginTop: -4 }}>
+              {van || tot
+                ? `Alleen regels met leverdatum ${periodeTekst(periode)} worden gepickt. `
+                : 'Geen datumreeks: alle open regels worden gepickt. '}
+              Leverdatum van de orderregel, anders de gewenste leverdatum van de order; regels zonder datum gaan altijd
+              mee.
+            </p>
+
             {(fout || error) && (
               <div className="banner banner-danger" style={{ marginBottom: 12 }}>
                 {fout || error}
@@ -308,7 +363,10 @@ export default function PicklijstenList() {
         <div className="card pick-qr-kaart" ref={qrRef}>
           <div className="card-pad">
             <h2 style={{ marginBottom: 8 }}>{qr.soort === 'inpakken' ? 'Inpakken' : 'Op telefoon'}</h2>
-            <PicklijstQr klant={qr.klant} pad={qr.pad} inleiding={qr.inleiding} onClose={() => setQr(null)} />
+            {(() => {
+              const q = qrVoor(qr.klant, qr.soort, periode)
+              return <PicklijstQr klant={q.klant} pad={q.pad} inleiding={q.inleiding} onClose={() => setQr(null)} />
+            })()}
           </div>
         </div>
       )}
@@ -353,7 +411,7 @@ export default function PicklijstenList() {
                         <button type="button" className="btn btn-primary btn-sm" onMouseDown={() => toonQr(k, 'picken')}>
                           Op telefoon
                         </button>
-                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => openPicklijst(k.id)}>
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => openPicklijst(k.id, periode)}>
                           PDF picklijst
                         </button>
                         {rapportVan.has(k.id) && (

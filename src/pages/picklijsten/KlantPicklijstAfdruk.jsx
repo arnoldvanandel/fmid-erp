@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import PicklijstQrVenster from '../../components/PicklijstQrVenster'
 import { useAuth } from '../../contexts/AuthContext'
 import { formatDateTime, formatNumber } from '../../lib/format'
-import { maakPicklijstPerKlant } from '../../lib/picklijst'
+import { leesPeriode, maakPicklijstPerKlant, periodeQuery, periodeTekst } from '../../lib/picklijst'
 import { boekOmboekingen } from '../../lib/voorraad'
 import { datumLang } from '../inkooporders/bedrijf'
 import { Veld } from '../inkooporders/documentDelen'
@@ -17,6 +17,8 @@ function aantal(v) {
 // op looproute, met vakjes om af te vinken.
 export default function KlantPicklijstAfdruk() {
   const { klantId } = useParams()
+  const [searchParams] = useSearchParams()
+  const { van, tot } = leesPeriode(searchParams)
   const { profile } = useAuth()
   const [lijst, setLijst] = useState(null)
   const [error, setError] = useState(null)
@@ -29,7 +31,7 @@ export default function KlantPicklijstAfdruk() {
   useEffect(() => {
     let actief = true
     setError(null)
-    maakPicklijstPerKlant(klantId)
+    maakPicklijstPerKlant(klantId, { van, tot })
       .then((l) => {
         if (!actief) return
         setLijst(l)
@@ -39,7 +41,7 @@ export default function KlantPicklijstAfdruk() {
     return () => {
       actief = false
     }
-  }, [klantId, ververs])
+  }, [klantId, ververs, van, tot])
 
   async function handleOmboeken() {
     const omboek = lijst.picks.filter((p) => p.omboekenNaarId)
@@ -132,15 +134,21 @@ export default function KlantPicklijstAfdruk() {
             {klant.klantcode} — {klant.naam}
           </Veld>
           <Veld label="Open orders">{lijst.openOrders}</Veld>
+          {periodeTekst({ van, tot }) && (
+            <Veld label="Leverdatum">
+              {periodeTekst({ van, tot })}
+              {lijst.buitenPeriode > 0 ? ` (${lijst.buitenPeriode} ${lijst.buitenPeriode === 1 ? 'regel' : 'regels'} buiten)` : ''}
+            </Veld>
+          )}
           <Veld label="Te picken">
             {picks.length} {picks.length === 1 ? 'pick' : 'picks'} · {locaties}{' '}
             {locaties === 1 ? 'locatie' : 'locaties'}
           </Veld>
           <Veld label="Orders">{orders.map((o) => o.ordernummer).join(', ') || '—'}</Veld>
           <div className="doc-veld doc-veld-breed" style={{ gridColumn: 'span 5' }}>
-            <div className="doc-label">Gewenste leverdata</div>
+            <div className="doc-label">Leverdata</div>
             <div className="doc-waarde">
-              {[...new Set(orders.map((o) => datumLang(o.gewensteLeverdatum)).filter(Boolean))].join(' · ') || '—'}
+              {(lijst.leverdata || []).map((d) => datumLang(d)).filter(Boolean).join(' · ') || '—'}
             </div>
           </div>
         </div>
@@ -245,7 +253,13 @@ export default function KlantPicklijstAfdruk() {
           order.
         </p>
       </div>
-      {qrOpen && <PicklijstQrVenster klant={klant} onClose={() => setQrOpen(false)} />}
+      {qrOpen && (
+        <PicklijstQrVenster
+          klant={klant}
+          pad={`/picklijsten/${encodeURIComponent(klant.id)}/mobiel${periodeQuery({ van, tot })}`}
+          onClose={() => setQrOpen(false)}
+        />
+      )}
     </div>
   )
 }

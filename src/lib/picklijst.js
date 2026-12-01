@@ -339,9 +339,58 @@ async function klantOphalen(klantId) {
   return snap.exists() ? { id: snap.id, ...snap.data() } : null
 }
 
+// ---------------------------------------------------------------------------
+// Leverdatumfilter (zoals de datumreeks in Axapta): alleen regels picken die
+// binnen een periode geleverd moeten worden. De leverdatum is die van de regel,
+// anders de gewenste leverdatum van de order. Regels zonder datum gaan altijd
+// mee. Datums als 'jjjj-mm-dd', van/tot mogen leeg zijn (= open).
+// ---------------------------------------------------------------------------
+
+const DATUM = /^\d{4}-\d{2}-\d{2}$/
+
+export function leesPeriode(searchParams) {
+  const van = searchParams?.get('van') || ''
+  const tot = searchParams?.get('tot') || ''
+  return { van: DATUM.test(van) ? van : '', tot: DATUM.test(tot) ? tot : '' }
+}
+
+// Querystring voor de picklijst-adressen, bijv. '?tot=2026-12-01' (of '').
+export function periodeQuery({ van = '', tot = '' } = {}) {
+  const p = new URLSearchParams()
+  if (van) p.set('van', van)
+  if (tot) p.set('tot', tot)
+  const q = p.toString()
+  return q ? `?${q}` : ''
+}
+
+function datumNl(iso) {
+  const [j, m, d] = iso.split('-')
+  return `${Number(d)}-${Number(m)}-${j}`
+}
+
+// Leesbare omschrijving, bijv. 't/m 1-12-2026' of '1-11-2026 t/m 30-11-2026'.
+export function periodeTekst({ van = '', tot = '' } = {}) {
+  if (van && tot) return van === tot ? datumNl(van) : `${datumNl(van)} t/m ${datumNl(tot)}`
+  if (tot) return `t/m ${datumNl(tot)}`
+  if (van) return `vanaf ${datumNl(van)}`
+  return ''
+}
+
+export function leverdatumVanRegel(regel, order) {
+  return String(regel?.leverdatum || order?.gewensteLeverdatum || '').slice(0, 10)
+}
+
+function binnenPeriode(datum, { van = '', tot = '' } = {}) {
+  if (!DATUM.test(datum)) return true
+  if (van && datum < van) return false
+  if (tot && datum > tot) return false
+  return true
+}
+
 // Alle open regels van één klant (over meerdere verkooporders) in één picklijst,
-// op looproute. Zelfde artikel+locatie wordt samengevoegd.
-export async function maakPicklijstPerKlant(klantId) {
+// op looproute. Zelfde artikel+locatie wordt samengevoegd. Met `periode`
+// ({ van, tot }) alleen de regels met een leverdatum binnen die periode.
+export async function maakPicklijstPerKlant(klantId, periode = {}) {
   if (!klantId) throw new Error('Geen klant gekozen.')
 
   const gevondenKlant = await klantOphalen(klantId)
@@ -361,6 +410,7 @@ export async function maakPicklijstPerKlant(klantId) {
       tekorten: [],
       openRegels: 0,
       openOrders: 0,
+      buitenPeriode: 0,
     }
   }
 
@@ -371,17 +421,19 @@ export async function maakPicklijstPerKlant(klantId) {
   )
   const orderById = Object.fromEntries(orders.map((o) => [o.id, o]))
 
-  const open = regels
+  const alleOpen = regels
     .map((r) => {
       const order = orderById[r.verkooporderId]
       return {
         ...r,
         orderId: order?.id || r.verkooporderId,
         ordernummer: order?.ordernummer || '',
+        pickLeverdatum: leverdatumVanRegel(r, order),
         nogTeLeveren: Math.max(0, (Number(r.aantal) || 0) - (Number(r.geleverd) || 0)),
       }
     })
     .filter((r) => r.nogTeLeveren > 0 && orderById[r.verkooporderId])
+  const open = alleOpen.filter((r) => binnenPeriode(r.pickLeverdatum, periode))
 
   const bonEerst = bonArtikelenEerst(klant)
   const { picks: ruwePicks, tekorten } = await verdeelOverVoorraad(open, { bonEerst })
@@ -413,6 +465,9 @@ export async function maakPicklijstPerKlant(klantId) {
     tekorten,
     openRegels: open.length,
     openOrders: orders.filter((o) => open.some((r) => r.orderId === o.id)).length,
+    // Open regels die door de datumreeks niet op deze lijst staan.
+    buitenPeriode: alleOpen.length - open.length,
+    leverdata: [...new Set(open.map((r) => r.pickLeverdatum).filter((d) => DATUM.test(d)))].sort(),
   }
 }
 

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import AantalInput from '../../components/AantalInput'
 import BarcodeCamera, { CameraIcoon, cameraBeschikbaar } from '../../components/BarcodeCamera'
 import BarcodeKoppelen from '../../components/BarcodeKoppelen'
 import { useAuth } from '../../contexts/AuthContext'
 import { haalArtikelOpBarcode } from '../../lib/artikelZoeken'
 import { formatNumber } from '../../lib/format'
-import { maakPicklijstPerKlant } from '../../lib/picklijst'
+import { leesPeriode, maakPicklijstPerKlant, periodeQuery, periodeTekst } from '../../lib/picklijst'
 import {
   bouwPickrapport,
   leesPickrapportLokaal,
@@ -73,6 +73,8 @@ function schrijfVoortgang(sleutel, voortgang) {
 // kan hier wel op 0 gezet worden.
 export default function PicklijstMobiel() {
   const { klantId } = useParams()
+  const [searchParams] = useSearchParams()
+  const { van, tot } = leesPeriode(searchParams)
   const navigate = useNavigate()
   const { profile } = useAuth()
   const [lijst, setLijst] = useState(null)
@@ -91,13 +93,13 @@ export default function PicklijstMobiel() {
   const inhoudRef = useRef(null)
   const laatstGeklikt = useRef(0)
   const rapportIdRef = useRef('')
-  const voortgangSleutel = `picklijst-mobiel-v2-${klantId}`
+  const voortgangSleutel = `picklijst-mobiel-v2-${klantId}${periodeQuery({ van, tot })}`
 
   useEffect(() => {
     let actief = true
     setError(null)
     setLijst(null)
-    maakPicklijstPerKlant(klantId)
+    maakPicklijstPerKlant(klantId, { van, tot })
       .then((l) => {
         if (!actief) return
         const voortgang = leesVoortgang(voortgangSleutel)
@@ -111,7 +113,7 @@ export default function PicklijstMobiel() {
     return () => {
       actief = false
     }
-  }, [klantId, voortgangSleutel])
+  }, [klantId, voortgangSleutel, van, tot])
 
   useEffect(() => {
     if (lijst) schrijfVoortgang(voortgangSleutel, { index, gepickt, rapportId: rapportIdRef.current })
@@ -303,6 +305,12 @@ export default function PicklijstMobiel() {
   return (
     <div className="pick-mobiel">
       <Kop klant={klant} index={klaar ? stappen.length : index} totaal={stappen.length} />
+      {periodeTekst({ van, tot }) && (
+        <div className="pick-mobiel-extra" style={{ padding: '4px 12px' }}>
+          Leverdatum {periodeTekst({ van, tot })}
+          {lijst.buitenPeriode > 0 ? ` · ${lijst.buitenPeriode} ${lijst.buitenPeriode === 1 ? 'regel valt' : 'regels vallen'} erbuiten` : ''}
+        </div>
+      )}
       {stappen.length > 0 && (
         <div className="pick-mobiel-balk">
           <div style={{ width: `${(Math.min(index, stappen.length) / stappen.length) * 100}%` }} />
