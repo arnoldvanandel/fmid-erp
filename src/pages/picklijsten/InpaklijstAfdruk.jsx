@@ -168,7 +168,9 @@ export default function InpaklijstAfdruk() {
                   <td className="ontvangst-locatie pickrapport-locatie">
                     {(l.locatieCodes || []).join(', ') || l.locatieCode || '—'}
                   </td>
-                  <td className="doc-nowrap">{l.ordernummer || '—'}</td>
+                  <td className="doc-nowrap">
+                    {(l.ordernummers || [l.ordernummer]).filter(Boolean).join(' · ') || '—'}
+                  </td>
                   <td>
                     <div className="ontvangst-nummer">{l.artikelnummer}</div>
                   </td>
@@ -186,8 +188,8 @@ export default function InpaklijstAfdruk() {
 
         {!lijst.zonderPick && lijnen.length > 0 && (
           <p className="doc-instructie">
-            Bij het maken van de pakbon: boeken op de verkooporder. Zelfde artikel op meerdere orders staat als aparte
-            regels.
+            Bij het maken van de pakbon: boeken op de verkooporder(s). Zelfde artikel van meerdere orders staat
+            gecombineerd; de ordernummers staan in de kolom Verkooporder.
           </p>
         )}
       </div>

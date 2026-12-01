@@ -473,9 +473,9 @@ export async function maakPicklijstPerKlant(klantId, periode = {}) {
 
 function sorteerInpaklijnen(lijnen) {
   return [...lijnen].sort((a, b) => {
-    const order = String(a.ordernummer).localeCompare(String(b.ordernummer), 'nl', { numeric: true })
-    if (order !== 0) return order
-    return (Number(a.regelnummer) || 0) - (Number(b.regelnummer) || 0)
+    const art = String(a.artikelnummer).localeCompare(String(b.artikelnummer), 'nl', { numeric: true })
+    if (art !== 0) return art
+    return String(a.ordernummer || '').localeCompare(String(b.ordernummer || ''), 'nl', { numeric: true })
   })
 }
 
@@ -486,8 +486,34 @@ function voegLocatieToe(lijn, code) {
   if (!lijn.locatieCodes.includes(locatie)) lijn.locatieCodes.push(locatie)
 }
 
-// Nieuwe pickrapporten bewaren per orderregel hoeveel er gepickt is,
-// inclusief de locaties (of inkooporder) waarvandaan is gepickt.
+function syncOrderVelden(lijn) {
+  const ordernummers = [...new Set((lijn.bronnen || []).map((b) => b.ordernummer).filter(Boolean))]
+  const orderIds = [...new Set((lijn.bronnen || []).map((b) => b.orderId).filter(Boolean))]
+  lijn.ordernummers = ordernummers
+  lijn.orderIds = orderIds
+  lijn.ordernummer = ordernummers.join(' · ')
+  lijn.orderId = orderIds[0] || lijn.orderId || ''
+  lijn.regelId = lijn.bronnen?.[0]?.regelId || lijn.regelId || ''
+  lijn.regelnummer = lijn.bronnen?.[0]?.regelnummer ?? lijn.regelnummer ?? ''
+}
+
+function voegOrderToe(lijn, stuk) {
+  const ordernummer = stuk.ordernummer || ''
+  const orderId = stuk.orderId || ''
+  const regelId = stuk.regelId || ''
+  const regelnummer = stuk.regelnummer ?? ''
+  const aantal = Number(stuk.aantal) || 0
+  if (!Array.isArray(lijn.bronnen)) lijn.bronnen = []
+  const bestaand = lijn.bronnen.find((b) =>
+    regelId ? b.regelId === regelId : b.orderId === orderId && String(b.regelnummer) === String(regelnummer)
+  )
+  if (bestaand) bestaand.aantal += aantal
+  else lijn.bronnen.push({ orderId, ordernummer, regelId, regelnummer, aantal })
+  syncOrderVelden(lijn)
+}
+
+// Nieuwe pickrapporten: zelfde artikel van meerdere verkooporders wordt
+// één inpakregel. De orders blijven in bronnen/ordernummers bewaard.
 function lijnenUitVerdeling(gepickt) {
   const map = new Map()
   for (const regel of gepickt) {
@@ -495,11 +521,13 @@ function lijnenUitVerdeling(gepickt) {
     for (const stuk of stukken) {
       const aantal = Number(stuk.aantal) || 0
       if (aantal <= 0) continue
-      const sleutel = `${stuk.regelId || stuk.orderId || stuk.ordernummer}-${regel.artikelnummer || ''}`
+      const artikelnummer = regel.artikelnummer || ''
+      const sleutel = `art-${artikelnummer}`
       const bestaand = map.get(sleutel)
       if (bestaand) {
         bestaand.aantal += aantal
         voegLocatieToe(bestaand, regel.locatieCode)
+        voegOrderToe(bestaand, { ...stuk, aantal })
         continue
       }
       const lijn = {
@@ -508,13 +536,17 @@ function lijnenUitVerdeling(gepickt) {
         regelnummer: stuk.regelnummer ?? '',
         orderId: stuk.orderId || '',
         ordernummer: stuk.ordernummer || '',
-        artikelnummer: regel.artikelnummer || '',
+        ordernummers: [],
+        orderIds: [],
+        bronnen: [],
+        artikelnummer,
         artikelnaam: regel.artikelnaam || '',
         eenheid: regel.eenheid || '',
         aantal,
         locatieCodes: [],
       }
       voegLocatieToe(lijn, regel.locatieCode)
+      voegOrderToe(lijn, { ...stuk, aantal })
       map.set(sleutel, lijn)
     }
   }
@@ -560,7 +592,7 @@ async function lijnenUitOudRapport(klantId, gepickt) {
     resterend.set(nummer, (resterend.get(nummer) || 0) + (Number(regel.aantal) || 0))
   }
 
-  const lijnen = []
+  const map = new Map()
   for (const regel of open) {
     let gepicktNummer = ''
     if ((resterend.get(regel.artikelnummer) || 0) > 0) gepicktNummer = regel.artikelnummer
@@ -575,29 +607,64 @@ async function lijnenUitOudRapport(klantId, gepickt) {
     if (pak <= 0) continue
     resterend.set(gepicktNummer, (resterend.get(gepicktNummer) || 0) - pak)
     const bron = gepickt.find((p) => p.artikelnummer === gepicktNummer)
+    const sleutel = `art-${gepicktNummer}`
+    const bestaand = map.get(sleutel)
+    if (bestaand) {
+      bestaand.aantal += pak
+      voegOrderToe(bestaand, {
+        orderId: regel.orderId,
+        ordernummer: regel.ordernummer,
+        regelId: regel.id,
+        regelnummer: regel.regelnummer,
+        aantal: pak,
+      })
+      for (const p of gepickt) {
+        if (p.artikelnummer !== gepicktNummer) continue
+        voegLocatieToe(bestaand, p.locatieCode)
+      }
+      continue
+    }
     const lijn = {
-      sleutel: `${regel.id}-${gepicktNummer}`,
+      sleutel,
       regelId: regel.id,
       regelnummer: regel.regelnummer,
       orderId: regel.orderId,
       ordernummer: regel.ordernummer,
+      ordernummers: [],
+      orderIds: [],
+      bronnen: [],
       artikelnummer: gepicktNummer,
       artikelnaam: bron?.artikelnaam || regel.artikelnaam,
       eenheid: regel.eenheid || bron?.eenheid || '',
       aantal: pak,
       locatieCodes: [],
     }
+    voegOrderToe(lijn, {
+      orderId: regel.orderId,
+      ordernummer: regel.ordernummer,
+      regelId: regel.id,
+      regelnummer: regel.regelnummer,
+      aantal: pak,
+    })
     for (const p of gepickt) {
       if (p.artikelnummer !== gepicktNummer) continue
       voegLocatieToe(lijn, p.locatieCode)
     }
-    lijnen.push(lijn)
+    map.set(sleutel, lijn)
   }
-  return lijnen
+  return sorteerInpaklijnen([...map.values()])
 }
 
 async function vulOntbrekendeOrdernummers(lijnen) {
-  const ids = [...new Set(lijnen.filter((l) => l.orderId && !l.ordernummer).map((l) => l.orderId))]
+  const ids = [
+    ...new Set(
+      lijnen.flatMap((l) => {
+        const uitBronnen = (l.bronnen || []).filter((b) => b.orderId && !b.ordernummer).map((b) => b.orderId)
+        if (l.orderId && !(l.ordernummers || []).length && !l.ordernummer) uitBronnen.push(l.orderId)
+        return uitBronnen
+      })
+    ),
+  ]
   if (ids.length === 0) return lijnen
   const gevonden = {}
   for (let i = 0; i < ids.length; i += 30) {
@@ -607,9 +674,18 @@ async function vulOntbrekendeOrdernummers(lijnen) {
       if (snap.exists()) gevonden[snap.id] = snap.data().ordernummer || ''
     }
   }
-  return lijnen.map((l) =>
-    l.ordernummer || !l.orderId ? l : { ...l, ordernummer: gevonden[l.orderId] || l.ordernummer || '' }
-  )
+  return lijnen.map((l) => {
+    const bronnen = (l.bronnen || []).map((b) =>
+      b.ordernummer || !b.orderId ? b : { ...b, ordernummer: gevonden[b.orderId] || b.ordernummer || '' }
+    )
+    const bijgewerkt = { ...l, bronnen }
+    syncOrderVelden(bijgewerkt)
+    if (!bijgewerkt.ordernummer && l.orderId) {
+      bijgewerkt.ordernummer = gevonden[l.orderId] || l.ordernummer || ''
+      if (bijgewerkt.ordernummer) bijgewerkt.ordernummers = [bijgewerkt.ordernummer]
+    }
+    return bijgewerkt
+  })
 }
 
 // Alleen wat er gepickt is, per orderregel. Niet-gepickte regels komen er niet op.
@@ -637,10 +713,16 @@ export async function maakInpaklijst(klantId) {
   const orders = []
   const gezien = new Set()
   for (const lijn of lijnen) {
-    const key = lijn.orderId || lijn.ordernummer
-    if (!key || gezien.has(key)) continue
-    gezien.add(key)
-    orders.push({ id: lijn.orderId || '', ordernummer: lijn.ordernummer || '' })
+    const bronnen =
+      Array.isArray(lijn.bronnen) && lijn.bronnen.length > 0
+        ? lijn.bronnen
+        : [{ orderId: lijn.orderId || '', ordernummer: lijn.ordernummer || '' }]
+    for (const bron of bronnen) {
+      const key = bron.orderId || bron.ordernummer
+      if (!key || gezien.has(key)) continue
+      gezien.add(key)
+      orders.push({ id: bron.orderId || '', ordernummer: bron.ordernummer || '' })
+    }
   }
 
   return { klant, orders, lijnen, zonderPick: false, gepicktOp: rapport.gepicktOp || '' }

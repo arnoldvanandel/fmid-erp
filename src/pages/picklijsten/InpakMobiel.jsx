@@ -93,7 +93,7 @@ function dozenLijst(lijnen, verdeling, huidigeDoos) {
   })
 }
 
-// Eén orderregel tegelijk. Het aantal mag over dozen, en een doos over orders.
+// Eén artikel tegelijk (orders gecombineerd). Aantal mag over dozen.
 export default function InpakMobiel() {
   const { klantId } = useParams()
   const navigate = useNavigate()
@@ -477,14 +477,21 @@ function Kop({ klant, index = 0, totaal = 0 }) {
   )
 }
 
+function orderTekst(lijn) {
+  const nums = (lijn?.ordernummers || []).filter(Boolean)
+  if (nums.length) return nums.join(' · ')
+  return lijn?.ordernummer || '—'
+}
+
 function Regel({ lijn, rest, toegewezen, fout, melding }) {
   const vol = rest <= 1e-6
+  const orders = orderTekst(lijn)
   return (
     <div className="inpak-nu">
       <div className="inpak-nu-kop">
         <div>
-          <div className="pick-mobiel-label">Order</div>
-          <div className="inpak-nu-order">{lijn.ordernummer || '—'}</div>
+          <div className="pick-mobiel-label">{(lijn.ordernummers || []).length > 1 ? 'Orders' : 'Order'}</div>
+          <div className="inpak-nu-order">{orders}</div>
         </div>
         <div className="inpak-nu-rest">
           <div className="pick-mobiel-label">{vol ? 'Ingepakt' : 'Nog'}</div>
@@ -566,7 +573,7 @@ function Dozen({ dozen, huidige, bewerking, kiesbaar = false, onKies, onWijzig, 
                       <div>
                         <strong>{regel.lijn.artikelnummer}</strong>
                         <div className="inpak-doos-meta">
-                          {aantal(regel.aantal)} {regel.lijn.eenheid} · Order {regel.lijn.ordernummer}
+                          {aantal(regel.aantal)} {regel.lijn.eenheid} · {orderTekst(regel.lijn)}
                         </div>
                         {regel.lijn.artikelnaam ? <div className="inpak-doos-meta">{regel.lijn.artikelnaam}</div> : null}
                       </div>

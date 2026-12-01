@@ -50,9 +50,11 @@ export function bouwInpakrapport({ klant, lijnen, verdeling, gebruiker }) {
       const aantal = Number(v.aantal) || 0
       const doos = String(v.doos || '').trim()
       if (!lijn || !doos || aantal <= 0) return null
+      const ordernummers = (lijn.ordernummers || [lijn.ordernummer]).filter(Boolean)
       return {
         doos,
-        ordernummer: lijn.ordernummer || '',
+        ordernummer: ordernummers.join(' · ') || lijn.ordernummer || '',
+        ordernummers,
         orderId: lijn.orderId || '',
         regelnummer: lijn.regelnummer ?? '',
         artikelnummer: lijn.artikelnummer || '',
@@ -60,6 +62,7 @@ export function bouwInpakrapport({ klant, lijnen, verdeling, gebruiker }) {
         eenheid: lijn.eenheid || '',
         locatieCode: (lijn.locatieCodes || []).filter(Boolean).join(', ') || lijn.locatieCode || '',
         aantal,
+        bronnen: Array.isArray(lijn.bronnen) ? lijn.bronnen : [],
       }
     })
     .filter(Boolean)
@@ -85,17 +88,32 @@ function voegLocatieTekstToe(regel, code) {
   regel.locatieCode = bekend.length ? `${bekend.join(', ')}, ${locatie}` : locatie
 }
 
+function voegOrdernummersToe(regel, bron) {
+  const nums = [...new Set([...(regel.ordernummers || []), ...((bron.ordernummers || [bron.ordernummer]).filter(Boolean))])]
+  regel.ordernummers = nums
+  regel.ordernummer = nums.join(' · ')
+}
+
 export function dozenVanRapport(regels) {
   const dozen = new Map()
   for (const r of regels || []) {
     if (!dozen.has(r.doos)) dozen.set(r.doos, new Map())
     const perRegel = dozen.get(r.doos)
-    const sleutel = [r.orderId, r.regelnummer, r.artikelnummer].join('|')
+    const sleutel = r.artikelnummer || [r.orderId, r.regelnummer].join('|')
     const bestaand = perRegel.get(sleutel)
     if (bestaand) {
       bestaand.aantal += Number(r.aantal) || 0
       voegLocatieTekstToe(bestaand, r.locatieCode)
-    } else perRegel.set(sleutel, { ...r, aantal: Number(r.aantal) || 0 })
+      voegOrdernummersToe(bestaand, r)
+    } else {
+      const ordernummers = (r.ordernummers || [r.ordernummer]).filter(Boolean)
+      perRegel.set(sleutel, {
+        ...r,
+        aantal: Number(r.aantal) || 0,
+        ordernummers,
+        ordernummer: ordernummers.join(' · ') || r.ordernummer || '',
+      })
+    }
   }
   return [...dozen.entries()]
     .sort(([a], [b]) => String(a).localeCompare(String(b), 'nl', { numeric: true }))
