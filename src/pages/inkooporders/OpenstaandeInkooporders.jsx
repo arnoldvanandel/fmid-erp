@@ -4,7 +4,7 @@ import { TelefoonQr } from '../../components/PicklijstQrVenster'
 import { useCollection } from '../../hooks/useCollection'
 import { formatDate, formatNumber } from '../../lib/format'
 import { pastBijEenVan, pastBijPatroon } from '../../lib/filterPatroon'
-import { STATUS_LABEL } from '../../lib/inkooporders'
+import { STATUS_LABEL, isGeslotenInkooporder } from '../../lib/inkooporders'
 import Modal from '../../components/Modal'
 import InkooporderForm from './InkooporderForm'
 
@@ -13,6 +13,7 @@ const STATUS_BADGE = {
   concept: 'badge-neutral',
   besteld: 'badge-warning',
   ontvangen: 'badge-success',
+  afgerond: 'badge-neutral',
   geannuleerd: 'badge-danger',
 }
 
@@ -78,7 +79,7 @@ export default function OpenstaandeInkooporders() {
     return regels
       .map((r) => {
         const order = orderById[r.inkooporderId]
-        if (!order || order.status === 'geannuleerd') return null
+        if (!order || isGeslotenInkooporder(order)) return null
         const besteld = Number(r.aantal) || 0
         const ontvangen = Number(r.ontvangen) || 0
         const open = Math.max(0, besteld - ontvangen)

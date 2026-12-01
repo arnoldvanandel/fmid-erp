@@ -21,6 +21,7 @@ import {
   STATUS_LABEL,
   inkooporderEmailadressen,
   laadInkooporderVoorAfdruk,
+  rondInkooporderAf,
   verwijderInkooporder,
   verwijderInkooporderRegel,
   voegInkooporderRegelToe,
@@ -126,6 +127,7 @@ const INKOOP_STATUS_BADGE = {
   besteld: 'badge-warning',
   'deels ontvangen': 'badge-warning',
   ontvangen: 'badge-success',
+  afgerond: 'badge-neutral',
   geannuleerd: 'badge-danger',
 }
 
@@ -149,6 +151,7 @@ export default function InkooporderForm({ inkooporder, onDone }) {
   // "Opslaan als sjabloon": null = dicht, anders de ingevulde naam.
   const [sjabloonNaam, setSjabloonNaam] = useState(null)
   const [sjabloonMelding, setSjabloonMelding] = useState(null)
+  const [afrondenOpen, setAfrondenOpen] = useState(false)
 
   const { data: regels, loading: loadingRegels } = useCollection('inkooporderregels')
 
@@ -229,6 +232,22 @@ export default function InkooporderForm({ inkooporder, onDone }) {
       updates.prijs = inkoopprijsPerEenheid(artikel, aantal)
     }
     setNieuweRegel(updates)
+  }
+
+  // Sluit de order af zonder ontvangst te boeken: geen voorraadmutaties.
+  async function handleAfronden() {
+    setError(null)
+    setSaving(true)
+    try {
+      await rondInkooporderAf({ inkooporderId: inkooporder.id, gebruiker: profile?.naam || profile?.email })
+      setStatus('afgerond')
+      setAfrondenOpen(false)
+    } catch (err) {
+      setError(err.message)
+      setAfrondenOpen(false)
+    } finally {
+      setSaving(false)
+    }
   }
 
   async function handleHeaderSubmit(e) {
@@ -526,21 +545,51 @@ export default function InkooporderForm({ inkooporder, onDone }) {
           type="button"
           className="btn btn-secondary btn-sm"
           onClick={() => setOntvangstOpen(true)}
-          disabled={!teOntvangen || status === 'geannuleerd' || status === 'concept'}
+          disabled={!teOntvangen || status === 'geannuleerd' || status === 'afgerond' || status === 'concept'}
           title={
             status === 'concept'
               ? 'Eerst bestellen'
-              : !teOntvangen
-                ? 'Alles is al ontvangen'
-                : 'Ontvangen goederen op voorraad boeken'
+              : status === 'afgerond'
+                ? 'Order is afgerond'
+                : !teOntvangen
+                  ? 'Alles is al ontvangen'
+                  : 'Ontvangen goederen op voorraad boeken'
           }
         >
           Ontvangst boeken
         </button>
+        {teOntvangen && status !== 'concept' && status !== 'geannuleerd' && status !== 'afgerond' && (
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setAfrondenOpen(true)}
+            title="Order sluiten zonder ontvangst te boeken"
+          >
+            Afronden
+          </button>
+        )}
         <button type="button" className="btn btn-primary btn-sm" onClick={handleHeaderSubmit} disabled={saving}>
           {saving ? 'Opslaan…' : 'Opslaan'}
         </button>
       </div>
+
+      {afrondenOpen && (
+        <Modal title={`Inkooporder ${inkooporder.ordernummer} afronden`} onClose={() => setAfrondenOpen(false)}>
+          <p>
+            De order krijgt de status <strong>Afgerond</strong> en telt niet meer als openstaand. Er wordt{' '}
+            <strong>niets op voorraad geboekt</strong>: wat nog niet ontvangen is, blijft buiten de voorraad. Eerder
+            geboekte ontvangsten blijven staan.
+          </p>
+          <div className="modal-actions">
+            <button type="button" className="btn btn-secondary" onClick={() => setAfrondenOpen(false)} disabled={saving}>
+              Annuleren
+            </button>
+            <button type="button" className="btn btn-primary" onClick={handleAfronden} disabled={saving}>
+              {saving ? 'Afronden…' : 'Afronden'}
+            </button>
+          </div>
+        </Modal>
+      )}
 
       {sjabloonNaam !== null && (
         <Modal title="Opslaan als sjabloon" onClose={() => setSjabloonNaam(null)}>

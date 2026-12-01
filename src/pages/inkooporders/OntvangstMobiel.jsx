@@ -8,7 +8,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useCollection } from '../../hooks/useCollection'
 import { haalArtikelOpBarcode, haalArtikelOpNummer, haalArtikelenOp, zoekArtikelen } from '../../lib/artikelZoeken'
 import { formatNumber } from '../../lib/format'
-import { boekOntvangst } from '../../lib/inkooporders'
+import { boekOntvangst, isGeslotenInkooporder } from '../../lib/inkooporders'
 import { zorgLocatie } from '../../lib/locatieZoeken'
 import { evalueerAantal, isVerzamellocatie, leesRecenteArtikelen, onthoudArtikel } from '../../lib/magazijnInvoer'
 import { leesOpenSessieId, sluitOntvangstsessie, voegOntvangstregelToe } from '../../lib/ontvangstrapport'
@@ -82,7 +82,7 @@ export default function OntvangstMobiel() {
     return regels
       .map((r) => {
         const order = orderById[r.inkooporderId]
-        if (!order || order.status === 'geannuleerd') return null
+        if (!order || isGeslotenInkooporder(order)) return null
         const besteld = Number(r.aantal) || 0
         const ontvangen = Number(r.ontvangen) || 0
         const open = Math.max(0, besteld - ontvangen)

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { collection, doc, getDoc, onSnapshot, query, where } from 'firebase/firestore'
 import { db } from '../firebase'
+import { isGeslotenInkooporder } from '../lib/inkooporders'
 
 // Openstaande inkoopregels van één artikel: nog te ontvangen, zonder
 // geannuleerde orders. De lijst volgt de regels live; de orderkop wordt
@@ -39,7 +40,7 @@ export function useOpenInkoopVoorArtikel(artikelId) {
             const open = lijnen
               .map((r) => {
                 const order = orders[r.inkooporderId]
-                if (!order || order.status === 'geannuleerd') return null
+                if (!order || isGeslotenInkooporder(order)) return null
                 const besteld = Number(r.aantal) || 0
                 const ontvangen = Number(r.ontvangen) || 0
                 const nog = Math.max(0, besteld - ontvangen)

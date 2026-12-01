@@ -34,6 +34,7 @@ const INKOOP_STATUS_BADGE = {
   concept: 'badge-neutral',
   besteld: 'badge-warning',
   ontvangen: 'badge-success',
+  afgerond: 'badge-neutral',
   geannuleerd: 'badge-danger',
 }
 

@@ -155,7 +155,26 @@ export const STATUS_LABEL = {
   besteld: 'Besteld',
   'deels ontvangen': 'Deels ontvangen',
   ontvangen: 'Ontvangen',
+  afgerond: 'Afgerond',
   geannuleerd: 'Geannuleerd',
+}
+
+// Orders met deze status tellen niet meer mee als openstaand, ook al is niet
+// alles ontvangen: 'geannuleerd', en 'afgerond' (handmatig gesloten zonder
+// ontvangst of voorraadmutatie, zie rondInkooporderAf).
+export function isGeslotenInkooporder(order) {
+  return order?.status === 'geannuleerd' || order?.status === 'afgerond'
+}
+
+// Rondt een openstaande inkooporder af zonder iets op voorraad te boeken:
+// alleen de status wordt 'afgerond'. De ontvangen aantallen op de regels
+// blijven staan, de rest van de regels telt niet meer als openstaand.
+export async function rondInkooporderAf({ inkooporderId, gebruiker }) {
+  await updateDoc(doc(db, 'inkooporders', inkooporderId), {
+    status: 'afgerond',
+    afgerondOp: serverTimestamp(),
+    afgerondDoor: gebruiker || '',
+  })
 }
 
 // Per artikel de locatie waar het al het meeste van ligt, als voorstel bij
@@ -259,7 +278,7 @@ export async function boekOntvangst({ inkooporderId, ontvangst, pakbonLeverancie
     const regelsNa = alleRegels.map((r) => (r.id in bijgewerkt ? { ...r, ontvangen: bijgewerkt[r.id] } : r))
     const alles = regelsNa.every((r) => (Number(r.ontvangen) || 0) >= Number(r.aantal))
     tx.update(orderRef, {
-      status: order.status === 'geannuleerd' ? order.status : alles ? 'ontvangen' : 'deels ontvangen',
+      status: isGeslotenInkooporder(order) ? order.status : alles ? 'ontvangen' : 'deels ontvangen',
       laatsteOntvangstOp: serverTimestamp(),
     })
     return { alles }
