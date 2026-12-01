@@ -228,7 +228,7 @@ export default function PicklijstenList() {
                   setZoek(e.target.value)
                   setFout(null)
                 }}
-                placeholder="Klantnummer, naam of plaats, bijv. 5013 of Bonhoff…"
+                placeholder="Klantnummer, naam of plaats, bijv. 5013 of Bonfix…"
                 autoComplete="off"
               />
             </div>
