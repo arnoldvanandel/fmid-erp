@@ -234,7 +234,8 @@ export default function InkooporderForm({ inkooporder, onDone }) {
     setNieuweRegel(updates)
   }
 
-  // Sluit de order af zonder ontvangst te boeken: geen voorraadmutaties.
+  // De leverancier heeft de order afgerond: sluiten zonder voorraadmutaties.
+  // Ontvangst boeken blijft daarna mogelijk.
   async function handleAfronden() {
     setError(null)
     setSaving(true)
@@ -545,12 +546,12 @@ export default function InkooporderForm({ inkooporder, onDone }) {
           type="button"
           className="btn btn-secondary btn-sm"
           onClick={() => setOntvangstOpen(true)}
-          disabled={!teOntvangen || status === 'geannuleerd' || status === 'afgerond' || status === 'concept'}
+          disabled={!teOntvangen || status === 'geannuleerd' || status === 'concept'}
           title={
             status === 'concept'
               ? 'Eerst bestellen'
-              : status === 'afgerond'
-                ? 'Order is afgerond'
+              : status === 'geannuleerd'
+                ? 'Order is geannuleerd'
                 : !teOntvangen
                   ? 'Alles is al ontvangen'
                   : 'Ontvangen goederen op voorraad boeken'
@@ -563,7 +564,7 @@ export default function InkooporderForm({ inkooporder, onDone }) {
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={() => setAfrondenOpen(true)}
-            title="Order sluiten zonder ontvangst te boeken"
+            title="De leverancier heeft de order afgerond en levert niets meer"
           >
             Afronden
           </button>
@@ -576,9 +577,10 @@ export default function InkooporderForm({ inkooporder, onDone }) {
       {afrondenOpen && (
         <Modal title={`Inkooporder ${inkooporder.ordernummer} afronden`} onClose={() => setAfrondenOpen(false)}>
           <p>
-            De order krijgt de status <strong>Afgerond</strong> en telt niet meer als openstaand. Er wordt{' '}
-            <strong>niets op voorraad geboekt</strong>: wat nog niet ontvangen is, blijft buiten de voorraad. Eerder
-            geboekte ontvangsten blijven staan.
+            Gebruik dit als de leverancier de order heeft afgerond en de rest niet meer levert. De order krijgt de
+            status <strong>Afgerond</strong> en telt niet meer als openstaand. Er wordt nu{' '}
+            <strong>niets op voorraad geboekt</strong>; eerder geboekte ontvangsten blijven staan. Komt er toch nog
+            iets binnen, dan kun je via deze inkooporder alsnog ontvangst boeken.
           </p>
           <div className="modal-actions">
             <button type="button" className="btn btn-secondary" onClick={() => setAfrondenOpen(false)} disabled={saving}>
@@ -666,7 +668,7 @@ export default function InkooporderForm({ inkooporder, onDone }) {
           onKlaar={(resultaat) => {
             setOntvangstOpen(false)
             // De status is in de database bijgewerkt; ook hier, zodat Opslaan hem niet terugzet.
-            if (resultaat) setStatus(resultaat.alles ? 'ontvangen' : 'deels ontvangen')
+            if (resultaat) setStatus(resultaat.status)
           }}
         />
       )}

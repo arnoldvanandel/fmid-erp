@@ -82,7 +82,9 @@ export default function OntvangstMobiel() {
     return regels
       .map((r) => {
         const order = orderById[r.inkooporderId]
-        if (!order || isGeslotenInkooporder(order)) return null
+        // Ook afgeronde orders (leverancier levert niets meer): komt er toch
+        // iets binnen, dan kun je het hierop boeken. Geannuleerd telt niet.
+        if (!order || order.status === 'geannuleerd') return null
         const besteld = Number(r.aantal) || 0
         const ontvangen = Number(r.ontvangen) || 0
         const open = Math.max(0, besteld - ontvangen)
@@ -92,6 +94,7 @@ export default function OntvangstMobiel() {
           inkooporderId: order.id,
           ordernummer: order.ordernummer || '',
           leverancier: [order.leverancierscode, order.leverancierNaam].filter(Boolean).join(' — '),
+          afgerond: isGeslotenInkooporder(order),
           artikelId: r.artikelId,
           artikelnummer: r.artikelnummer || '',
           artikelnaam: r.artikelnaam || '',
@@ -105,6 +108,7 @@ export default function OntvangstMobiel() {
       .sort(
         (a, b) =>
           String(a.artikelnummer).localeCompare(String(b.artikelnummer), 'nl', { numeric: true, sensitivity: 'base' }) ||
+          Number(a.afgerond) - Number(b.afgerond) ||
           String(a.ordernummer).localeCompare(String(b.ordernummer), 'nl', { numeric: true })
       )
   }, [orders, regels])
@@ -125,7 +129,9 @@ export default function OntvangstMobiel() {
       }
       perArtikel.get(sleutel).regels.push(regel)
     }
-    return [...perArtikel.values()]
+    // In de lijst alleen artikelen die nog echt openstaan; een artikel met
+    // alleen afgeronde orders vind je via zoeken of scannen.
+    return [...perArtikel.values()].filter((a) => a.regels.some((r) => !r.afgerond))
   }, [openRegels])
 
   function metOpenRegels(artikel) {
@@ -780,6 +786,7 @@ export default function OntvangstMobiel() {
                       <span>
                         {r.ordernummer}
                         {r.leverancier ? ` · ${r.leverancier}` : ''}
+                        {r.afgerond ? ' · afgerond' : ''}
                       </span>
                     </button>
                   ))}

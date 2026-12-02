@@ -160,8 +160,9 @@ export const STATUS_LABEL = {
 }
 
 // Orders met deze status tellen niet meer mee als openstaand, ook al is niet
-// alles ontvangen: 'geannuleerd', en 'afgerond' (handmatig gesloten zonder
-// ontvangst of voorraadmutatie, zie rondInkooporderAf).
+// alles ontvangen: 'geannuleerd', en 'afgerond' (de leverancier heeft de order
+// afgerond en levert niets meer, zie rondInkooporderAf). Op een afgeronde
+// order kun je via de inkooporder nog wel ontvangst boeken.
 export function isGeslotenInkooporder(order) {
   return order?.status === 'geannuleerd' || order?.status === 'afgerond'
 }
@@ -277,10 +278,15 @@ export async function boekOntvangst({ inkooporderId, ontvangst, pakbonLeverancie
 
     const regelsNa = alleRegels.map((r) => (r.id in bijgewerkt ? { ...r, ontvangen: bijgewerkt[r.id] } : r))
     const alles = regelsNa.every((r) => (Number(r.ontvangen) || 0) >= Number(r.aantal))
-    tx.update(orderRef, {
-      status: isGeslotenInkooporder(order) ? order.status : alles ? 'ontvangen' : 'deels ontvangen',
-      laatsteOntvangstOp: serverTimestamp(),
-    })
-    return { alles }
+    // Een afgeronde order (leverancier levert niets meer) blijft afgerond,
+    // tenzij nu toch alles binnen is.
+    const status =
+      order.status === 'geannuleerd' || (order.status === 'afgerond' && !alles)
+        ? order.status
+        : alles
+          ? 'ontvangen'
+          : 'deels ontvangen'
+    tx.update(orderRef, { status, laatsteOntvangstOp: serverTimestamp() })
+    return { alles, status }
   })
 }
