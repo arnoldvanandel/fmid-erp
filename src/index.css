@@ -675,6 +675,12 @@ table.data-table {
   padding: 0 6px;
 }
 
+/* Dubbelklik opent het artikel ("Ga naar hoofdtabel" zoals in Axapta). */
+.regel-grid td.naar-hoofdtabel {
+  cursor: pointer;
+  user-select: none;
+}
+
 .regel-grid td input {
   width: 100%;
   min-width: 70px;

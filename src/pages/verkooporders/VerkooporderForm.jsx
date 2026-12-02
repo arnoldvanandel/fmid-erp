@@ -22,6 +22,7 @@ import {
 } from '../../lib/verkooporders'
 import { documentTitel, mailVerkoopDocument } from '../../lib/verkoopMail'
 import ArtikelKiezer from '../../components/ArtikelKiezer'
+import ArtikelVenster from '../../components/ArtikelVenster'
 import MailVenster, { MailStatus } from '../../components/MailVenster'
 import { GetalCel, gridToets } from '../../components/RegelGrid'
 import PakbonVenster from './PakbonVenster'
@@ -71,7 +72,7 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
 
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
-  const [venster, setVenster] = useState(null) // 'pakbon' | 'factuur' | { mail: gegevens }
+  const [venster, setVenster] = useState(null) // 'pakbon' | 'factuur' | { mail: gegevens } | { artikel: regel }
   const [mailen, setMailen] = useState(false)
 
   const { data: regels, loading: loadingRegels } = useQueryWhere('verkooporderregels', 'verkooporderId', begin.id)
@@ -207,6 +208,12 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
     const updates = { artikel }
     if (artikel) updates.prijs = verkoopprijsPerStuk(artikel)
     setNieuweRegel(updates)
+  }
+
+  // Dubbelklik op artikelnummer of -naam: naar het artikel in het
+  // artikelbestand, zoals "Ga naar hoofdtabel" in Axapta.
+  function openArtikel(regel) {
+    if (regel.artikelId) setVenster({ artikel: regel })
   }
 
   async function handleRegelToevoegen() {
@@ -493,7 +500,13 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
                   onClick={() => setGeselecteerdeRegel(r.id)}
                 >
                   <td className="regel-grid-selector">{geselecteerdeRegel === r.id ? '▸' : ''}</td>
-                  <td className="alleen-lezen">{r.artikelnummer}</td>
+                  <td
+                    className="alleen-lezen naar-hoofdtabel"
+                    title="Dubbelklik om het artikel te openen"
+                    onDoubleClick={() => openArtikel(r)}
+                  >
+                    {r.artikelnummer}
+                  </td>
                   <td className="num">
                     <GetalCel
                       rij={i}
@@ -517,7 +530,13 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
                   <td className="num alleen-lezen">
                     {formatNumber((Number(r.aantal) || 0) * (Number(r.prijs) || 0), 2)}
                   </td>
-                  <td className="alleen-lezen">{r.artikelnaam}</td>
+                  <td
+                    className="alleen-lezen naar-hoofdtabel"
+                    title="Dubbelklik om het artikel te openen"
+                    onDoubleClick={() => openArtikel(r)}
+                  >
+                    {r.artikelnaam}
+                  </td>
                   <td>
                     <input
                       type="date"
@@ -727,6 +746,14 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
               openMail('factuur', factuur.id)
             }
           }}
+        />
+      )}
+
+      {venster?.artikel && (
+        <ArtikelVenster
+          artikelId={venster.artikel.artikelId}
+          artikelnummer={venster.artikel.artikelnummer}
+          onClose={() => setVenster(null)}
         />
       )}
 
