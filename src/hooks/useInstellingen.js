@@ -4,7 +4,7 @@ import { db } from '../firebase'
 
 // Instellingen voor de hele app (instellingen/algemeen). Nu alleen de testfase:
 // zolang die aan staat, stuurt de Cloud Function verstuurMail elke mail alleen
-// naar `testEmail` (zie functions/index.js).
+// naar de adressen in `testEmail` (één of meer, zie functions/index.js).
 export function useInstellingen() {
   const [instellingen, setInstellingen] = useState({})
   const [loading, setLoading] = useState(true)

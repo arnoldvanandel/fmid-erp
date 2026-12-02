@@ -12,8 +12,17 @@ const ROL_BADGES = {
   admin: 'badge-success',
 }
 
+const EMAIL_REGEX = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+
+function parseTestAdressen(tekst) {
+  return String(tekst || '')
+    .split(/[,;\s]+/)
+    .map((e) => e.trim())
+    .filter(Boolean)
+}
+
 // Testfase: zolang aan, gaat alle mail (bevestigingen, pakbonnen, facturen)
-// alleen naar het testadres; inkooporders en stickerbestellingen gaan wel echt.
+// alleen naar de testadressen; inkooporders en stickerbestellingen gaan wel echt.
 // Wordt afgedwongen in de Cloud Function.
 function TestfaseInstelling() {
   const { profile } = useAuth()
@@ -28,14 +37,25 @@ function TestfaseInstelling() {
 
   async function zet(aan) {
     setFout(null)
-    if (aan && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(adres.trim())) {
-      setFout('Vul een geldig testadres in.')
-      return
+    const adressen = parseTestAdressen(adres)
+    if (aan) {
+      if (adressen.length === 0) {
+        setFout('Vul minimaal één testadres in.')
+        return
+      }
+      const ongeldig = adressen.filter((e) => !EMAIL_REGEX.test(e))
+      if (ongeldig.length) {
+        setFout(`Geen geldig e-mailadres: ${ongeldig.join(', ')}`)
+        return
+      }
     }
     if (!aan && !confirm('Testfase uitzetten? Vanaf nu gaan mails weer echt naar klanten en leveranciers.')) return
     setBezig(true)
     try {
-      await wijzigInstellingen({ testfase: aan, testEmail: adres.trim() }, profile?.naam || profile?.email)
+      await wijzigInstellingen(
+        { testfase: aan, testEmail: adressen.join(', ') },
+        profile?.naam || profile?.email
+      )
     } catch (err) {
       setFout(err.message)
     } finally {
@@ -53,14 +73,22 @@ function TestfaseInstelling() {
           : 'De testfase staat uit: mail gaat naar de echte ontvangers (klanten en leveranciers).'}
       </div>
       <div className="field-row" style={{ alignItems: 'flex-end' }}>
-        <div className="field" style={{ maxWidth: 320 }}>
+        <div className="field" style={{ maxWidth: 420 }}>
           <label>Testadres</label>
-          <input type="email" value={adres} onChange={(e) => setAdres(e.target.value)} disabled={bezig} />
+          <input
+            type="text"
+            value={adres}
+            onChange={(e) => setAdres(e.target.value)}
+            disabled={bezig}
+            placeholder="ava@fmid.nl, wva@fmid.nl"
+          />
+          <div className="hint">Meerdere adressen scheiden met een komma.</div>
         </div>
         <div className="field" style={{ flex: 0, whiteSpace: 'nowrap' }}>
           {testfase ? (
             <div style={{ display: 'flex', gap: 8 }}>
-              {adres.trim() !== instellingen.testEmail && (
+              {parseTestAdressen(adres).join(', ') !==
+                parseTestAdressen(instellingen.testEmail).join(', ') && (
                 <button type="button" className="btn btn-secondary" onClick={() => zet(true)} disabled={bezig}>
                   Adres opslaan
                 </button>

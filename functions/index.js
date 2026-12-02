@@ -25,31 +25,43 @@ function escapeHtml(tekst) {
 }
 
 // Testfase (instellingen/algemeen: { testfase, testEmail }): alle mail gaat dan
-// alleen naar het testadres, met "[TEST]" in het onderwerp en bovenaan de
-// ontvangers die de mail normaal had gekregen. Zo kan er tijdens het testen
-// nooit per ongeluk iets naar een klant of leverancier.
+// alleen naar de testadressen (één of meer, gescheiden door komma/puntkomma),
+// met "[TEST]" in het onderwerp en bovenaan de ontvangers die de mail normaal
+// had gekregen. Zo kan er tijdens het testen nooit per ongeluk iets naar een
+// klant of leverancier.
 // Uitzondering: deze soorten mail (veld `soort` in het mail-document) gaan ook
 // tijdens de testfase direct naar de echte ontvangers.
 const BUITEN_TESTFASE = ['inkooporder', 'stickers']
 
+function parseEmailLijst(waarde) {
+  return String(waarde || '')
+    .split(/[,;\s]+/)
+    .map((e) => e.trim())
+    .filter(Boolean)
+}
+
 async function testfaseInstelling() {
   const snap = await db.doc('instellingen/algemeen').get()
   const data = snap.data() || {}
-  const adres = String(data.testEmail || '').trim()
-  return data.testfase && adres ? adres : null
+  const adressen = parseEmailLijst(data.testEmail)
+  return data.testfase && adressen.length ? adressen : null
 }
 
-function naarTestadres(mail, testEmail) {
+function naarTestadres(mail, testAdressen) {
   const lijst = (v) => (Array.isArray(v) ? v : v ? [v] : []).join(', ')
+  const testEmailTekst = testAdressen.join(', ')
   const oorspronkelijk = [
     `Aan: ${lijst(mail.to) || '-'}`,
     mail.cc && lijst(mail.cc) ? `Cc: ${lijst(mail.cc)}` : '',
     mail.bcc && lijst(mail.bcc) ? `Bcc: ${lijst(mail.bcc)}` : '',
   ].filter(Boolean)
-  const kop = [`TESTFASE - deze mail is niet naar de ontvangers gestuurd, alleen naar ${testEmail}.`, ...oorspronkelijk]
+  const kop = [
+    `TESTFASE - deze mail is niet naar de ontvangers gestuurd, alleen naar ${testEmailTekst}.`,
+    ...oorspronkelijk,
+  ]
   const { subject = '', text = '', html = '', attachments = [] } = mail.message || {}
   return {
-    to: [testEmail],
+    to: testAdressen,
     cc: [],
     bcc: [],
     replyTo: mail.replyTo,
@@ -95,10 +107,10 @@ export const verstuurMail = onDocumentCreated(
         auth: { user: SMTP_USER.value(), pass: SMTP_PASSWORD.value() },
       })
 
-      const testEmail = BUITEN_TESTFASE.includes(mail.soort) ? null : await testfaseInstelling()
+      const testAdressen = BUITEN_TESTFASE.includes(mail.soort) ? null : await testfaseInstelling()
       const { subject, text, html, attachments = [] } = mail.message || {}
-      const bericht = testEmail
-        ? naarTestadres(mail, testEmail)
+      const bericht = testAdressen
+        ? naarTestadres(mail, testAdressen)
         : { to: mail.to, cc: mail.cc, bcc: mail.bcc, replyTo: mail.replyTo, subject, text, html, attachments }
       const info = await transport.sendMail({
         from: MAIL_FROM.value(),
@@ -119,10 +131,12 @@ export const verstuurMail = onDocumentCreated(
           messageId: info.messageId || null,
           accepted: info.accepted || [],
           rejected: info.rejected || [],
-          ...(testEmail ? { testfase: true, testEmail, oorspronkelijk: bericht.oorspronkelijk } : {}),
+          ...(testAdressen
+            ? { testfase: true, testEmail: testAdressen.join(', '), oorspronkelijk: bericht.oorspronkelijk }
+            : {}),
         },
       })
-      logger.info('Mail verstuurd', { mailId: ref.id, to: bericht.to, testfase: !!testEmail })
+      logger.info('Mail verstuurd', { mailId: ref.id, to: bericht.to, testfase: !!testAdressen })
     } catch (err) {
       logger.error('Mail versturen mislukt', { mailId: ref.id, error: err.message })
       await ref.update({
