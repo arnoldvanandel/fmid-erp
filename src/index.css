@@ -140,6 +140,48 @@ button, input, select, textarea {
   box-shadow: inset 3px 0 0 var(--fmid-groen);
 }
 
+/* Uitklapbare groep in het zijmenu (bijv. Inkoop). */
+.sidebar-groep {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar-groep-kop {
+  width: 100%;
+  justify-content: space-between;
+  background: none;
+  border: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sidebar-groep.open > .sidebar-groep-kop {
+  color: #fff;
+}
+
+/* Groep is dicht maar je staat op een pagina eruit. */
+.sidebar-groep-kop.bevat-actief {
+  color: #fff;
+  box-shadow: inset 3px 0 0 var(--fmid-groen);
+}
+
+.sidebar-groep-pijl {
+  font-size: 14px;
+  line-height: 1;
+  opacity: 0.8;
+}
+
+.sidebar-groep-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-left: 12px;
+  padding-left: 6px;
+  border-left: 1px solid #2d3570;
+}
+
 .sidebar-footer {
   padding: 12px 20px 4px 20px;
   border-top: 1px solid #2d3570;
@@ -1601,6 +1643,17 @@ td .picklijst-acties {
 
   .sidebar-link {
     white-space: nowrap;
+  }
+
+  /* Op smalle schermen staat het menu in één rij: de groep schuift mee in die rij. */
+  .sidebar-groep,
+  .sidebar-groep-items {
+    display: contents;
+  }
+
+  .sidebar-groep-kop {
+    width: auto;
+    gap: 6px;
   }
 
   .sidebar-footer {
