@@ -3,7 +3,6 @@ import { AuthProvider, useAuth } from './contexts/AuthContext'
 import ProtectedRoute from './components/ProtectedRoute'
 import Layout from './components/Layout'
 import Login from './pages/Login'
-import Dashboard from './pages/Dashboard'
 import ArtikelenList from './pages/artikelen/ArtikelenList'
 import GereedschappenOverzicht from './pages/gereedschappen/GereedschappenOverzicht'
 import Labels from './pages/labels/Labels'
@@ -69,16 +68,8 @@ export default function App() {
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<LoginRoute />} />
-          <Route
-            path="/"
-            element={
-              <ProtectedRoute>
-                <Layout>
-                  <Dashboard />
-                </Layout>
-              </ProtectedRoute>
-            }
-          />
+          {/* Geen dashboard meer: de startpagina is Inkooporders. */}
+          <Route path="/" element={<Navigate to="/inkooporders" replace />} />
           <Route
             path="/artikelen"
             element={

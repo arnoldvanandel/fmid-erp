@@ -4,18 +4,6 @@ import { useAuth, ROL_LABELS } from '../contexts/AuthContext'
 import { useInstellingen } from '../hooks/useInstellingen'
 
 const navItems = [
-  { to: '/', label: 'Dashboard', end: true },
-  { to: '/artikelen', label: 'Artikelen' },
-  { to: '/gereedschappen', label: 'Gereedschappen' },
-  { to: '/labels', label: 'Labels' },
-  { to: '/klanten', label: 'Klanten' },
-  { to: '/postnl', label: 'PostNL-labels' },
-  { to: '/aanbiedingen', label: 'Aanbiedingen' },
-  { to: '/verkooporders', label: 'Verkooporders', end: true },
-  { to: '/verkooporders/openstaand', label: 'Openstaande orders' },
-  { to: '/picklijsten', label: 'Picklijsten', end: true },
-  { to: '/picklijsten/rapporten', label: 'Pickrapporten' },
-  { to: '/facturen', label: 'Facturen' },
   // Uitklapbare groep: `groep` is de sleutel waaronder open/dicht bewaard wordt.
   {
     groep: 'inkoop',
@@ -29,6 +17,17 @@ const navItems = [
       { to: '/inkoopsjablonen', label: 'Inkoopsjablonen' },
     ],
   },
+  { to: '/artikelen', label: 'Artikelen' },
+  { to: '/gereedschappen', label: 'Gereedschappen' },
+  { to: '/labels', label: 'Labels' },
+  { to: '/klanten', label: 'Klanten' },
+  { to: '/postnl', label: 'PostNL-labels' },
+  { to: '/aanbiedingen', label: 'Aanbiedingen' },
+  { to: '/verkooporders', label: 'Verkooporders', end: true },
+  { to: '/verkooporders/openstaand', label: 'Openstaande orders' },
+  { to: '/picklijsten', label: 'Picklijsten', end: true },
+  { to: '/picklijsten/rapporten', label: 'Pickrapporten' },
+  { to: '/facturen', label: 'Facturen' },
   { to: '/voorraad', label: 'Voorraad', end: true },
   { to: '/voorraad/mutaties', label: 'Voorraadmutaties' },
   { to: '/voorraad/op-voorraad/rapport', label: 'Op voorraad gezet' },
