@@ -6,7 +6,10 @@ import { isGeslotenInkooporder } from '../lib/inkooporders'
 // Openstaande inkoopregels van één artikel: nog te ontvangen, zonder
 // geannuleerde orders. De lijst volgt de regels live; de orderkop wordt
 // erbij gelezen om status en leverancier te kennen.
-export function useOpenInkoopVoorArtikel(artikelId) {
+// Met `metAfgerond` tellen afgeronde orders ook mee: de leverancier heeft die
+// afgerond, maar wat er nog openstaat is bij ons nog niet op voorraad gezet
+// (bijv. picken rechtstreeks uit de inkooporder).
+export function useOpenInkoopVoorArtikel(artikelId, { metAfgerond = false } = {}) {
   const [regels, setRegels] = useState([])
   const [loading, setLoading] = useState(Boolean(artikelId))
   const [error, setError] = useState(null)
@@ -40,7 +43,8 @@ export function useOpenInkoopVoorArtikel(artikelId) {
             const open = lijnen
               .map((r) => {
                 const order = orders[r.inkooporderId]
-                if (!order || isGeslotenInkooporder(order)) return null
+                if (!order) return null
+                if (isGeslotenInkooporder(order) && !(metAfgerond && order.status === 'afgerond')) return null
                 const besteld = Number(r.aantal) || 0
                 const ontvangen = Number(r.ontvangen) || 0
                 const nog = Math.max(0, besteld - ontvangen)
@@ -86,7 +90,7 @@ export function useOpenInkoopVoorArtikel(artikelId) {
       vervallen = true
       unsub()
     }
-  }, [artikelId])
+  }, [artikelId, metAfgerond])
 
   const totaal = regels.reduce((som, r) => som + r.open, 0)
   return { regels, totaal, loading, error }

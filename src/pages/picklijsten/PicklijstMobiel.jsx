@@ -602,7 +602,7 @@ function LocatieTegels({ locs, invoer, onLocatie, onVul, onNul, nulBezig }) {
 
 function ExtraBronnen({ stap, invoer, onInvoer }) {
   const eenheid = stap.eenheid || 'stuks'
-  const { regels: openInkoop, loading, error } = useOpenInkoopVoorArtikel(stap.artikelId)
+  const { regels: openInkoop, loading, error } = useOpenInkoopVoorArtikel(stap.artikelId, { metAfgerond: true })
   const zonder = leesAantal(invoer.zonder) || 0
   const inkoopSom = somExtraBronnen({ ...invoer, zonder: '' })
 
@@ -638,7 +638,10 @@ function ExtraBronnen({ stap, invoer, onInvoer }) {
                   <div className="pick-tegel-meta">
                     {[order.leverancierscode, order.leverancierNaam].filter(Boolean).join(' — ') || 'Leverancier onbekend'}
                   </div>
-                  <div className="pick-tegel-meta">nog open {aantal(order.open)}</div>
+                  <div className="pick-tegel-meta">
+                    nog open {aantal(order.open)}
+                    {order.status === 'afgerond' ? ' · afgerond bij leverancier' : ''}
+                  </div>
                   <AantalInput
                     value={tekst}
                     onValue={(v) => onInvoer(pasInkoopInvoer(stap, invoer, order, v))}
