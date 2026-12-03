@@ -10,7 +10,7 @@ import { BONFIX, mailStickers, standaardAfleveradres, stickerRegels } from '../.
 export default function StickerVenster({ inkooporder, regels, profile, onKlaar }) {
   const [gegevens, setGegevens] = useState(null)
   const [stickers, setStickers] = useState(null)
-  const [zakjes, setZakjes] = useState(true)
+  const [zakjes, setZakjes] = useState(false)
   const [afleveradres, setAfleveradres] = useState('')
   const [bezig, setBezig] = useState(false)
   const [fout, setFout] = useState(null)
