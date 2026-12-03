@@ -348,15 +348,26 @@ async function klantOphalen(klantId) {
 
 const DATUM = /^\d{4}-\d{2}-\d{2}$/
 
+// `order` (ids van verkooporders, met komma's) beperkt de klant-picklijst tot
+// die orders. In `periode.order` staat dan een string 'id1,id2'.
 export function leesPeriode(searchParams) {
   const van = searchParams?.get('van') || ''
   const tot = searchParams?.get('tot') || ''
-  return { van: DATUM.test(van) ? van : '', tot: DATUM.test(tot) ? tot : '' }
+  const order = orderIds(searchParams?.get('order')).join(',')
+  return { van: DATUM.test(van) ? van : '', tot: DATUM.test(tot) ? tot : '', order }
 }
 
-// Querystring voor de picklijst-adressen, bijv. '?tot=2026-12-01' (of '').
-export function periodeQuery({ van = '', tot = '' } = {}) {
+function orderIds(waarde) {
+  const lijst = Array.isArray(waarde) ? waarde : String(waarde || '').split(',')
+  return [...new Set(lijst.map((v) => String(v).trim()).filter((v) => /^[\w-]{1,100}$/.test(v)))]
+}
+
+// Querystring voor de picklijst-adressen, bijv. '?tot=2026-12-01' of '?order=abc,def' (of '').
+// `order` mag een id, een lijst ids of 'id1,id2' zijn.
+export function periodeQuery({ van = '', tot = '', order = '' } = {}) {
   const p = new URLSearchParams()
+  const ids = orderIds(order)
+  if (ids.length) p.set('order', ids.join(','))
   if (van) p.set('van', van)
   if (tot) p.set('tot', tot)
   const q = p.toString()
@@ -389,14 +400,28 @@ function binnenPeriode(datum, { van = '', tot = '' } = {}) {
 
 // Alle open regels van één klant (over meerdere verkooporders) in één picklijst,
 // op looproute. Zelfde artikel+locatie wordt samengevoegd. Met `periode`
-// ({ van, tot }) alleen de regels met een leverdatum binnen die periode.
+// ({ van, tot }) alleen de regels met een leverdatum binnen die periode; met
+// `periode.order` ('id1,id2') alleen de regels van die verkooporders.
 export async function maakPicklijstPerKlant(klantId, periode = {}) {
   if (!klantId) throw new Error('Geen klant gekozen.')
 
   const gevondenKlant = await klantOphalen(klantId)
   if (!gevondenKlant) throw new Error('Klant niet gevonden.')
 
-  const orders = await ordersVanKlant(gevondenKlant)
+  const openOrdersKlant = await ordersVanKlant(gevondenKlant)
+  const gevraagd = orderIds(periode.order)
+  const orders = gevraagd.length ? openOrdersKlant.filter((o) => gevraagd.includes(o.id)) : openOrdersKlant
+  if (gevraagd.length && orders.length < gevraagd.length) {
+    throw new Error(
+      gevraagd.length === 1
+        ? 'Deze verkooporder staat niet (meer) open of hoort niet bij deze klant.'
+        : 'Niet alle gekozen verkooporders staan (nog) open bij deze klant.'
+    )
+  }
+  // Alleen deze orders (gesorteerd op nummer), of null = alle open orders.
+  const alleenOrders = gevraagd.length
+    ? [...orders].sort((a, b) => String(a.ordernummer).localeCompare(String(b.ordernummer), 'nl', { numeric: true }))
+    : null
   const klant = gevondenKlant.naam
     ? gevondenKlant
     : { ...gevondenKlant, naam: orders.find((o) => o.klantNaam)?.klantNaam || '' }
@@ -404,6 +429,7 @@ export async function maakPicklijstPerKlant(klantId, periode = {}) {
   if (orders.length === 0) {
     return {
       klant,
+      alleenOrders,
       orders: [],
       picks: [],
       stappen: [],
@@ -456,6 +482,7 @@ export async function maakPicklijstPerKlant(klantId, periode = {}) {
 
   return {
     klant,
+    alleenOrders,
     bonEerst,
     orders: orders
       .filter((o) => open.some((r) => r.orderId === o.id))

@@ -74,7 +74,7 @@ function schrijfVoortgang(sleutel, voortgang) {
 export default function PicklijstMobiel() {
   const { klantId } = useParams()
   const [searchParams] = useSearchParams()
-  const { van, tot } = leesPeriode(searchParams)
+  const { van, tot, order } = leesPeriode(searchParams)
   const navigate = useNavigate()
   const { profile } = useAuth()
   const [lijst, setLijst] = useState(null)
@@ -93,13 +93,13 @@ export default function PicklijstMobiel() {
   const inhoudRef = useRef(null)
   const laatstGeklikt = useRef(0)
   const rapportIdRef = useRef('')
-  const voortgangSleutel = `picklijst-mobiel-v2-${klantId}${periodeQuery({ van, tot })}`
+  const voortgangSleutel = `picklijst-mobiel-v2-${klantId}${periodeQuery({ van, tot, order })}`
 
   useEffect(() => {
     let actief = true
     setError(null)
     setLijst(null)
-    maakPicklijstPerKlant(klantId, { van, tot })
+    maakPicklijstPerKlant(klantId, { van, tot, order })
       .then((l) => {
         if (!actief) return
         const voortgang = leesVoortgang(voortgangSleutel)
@@ -113,7 +113,7 @@ export default function PicklijstMobiel() {
     return () => {
       actief = false
     }
-  }, [klantId, voortgangSleutel, van, tot])
+  }, [klantId, voortgangSleutel, van, tot, order])
 
   useEffect(() => {
     if (lijst) schrijfVoortgang(voortgangSleutel, { index, gepickt, rapportId: rapportIdRef.current })
@@ -305,6 +305,12 @@ export default function PicklijstMobiel() {
   return (
     <div className="pick-mobiel">
       <Kop klant={klant} index={klaar ? stappen.length : index} totaal={stappen.length} />
+      {lijst.alleenOrders && (
+        <div className="pick-mobiel-extra" style={{ padding: '4px 12px' }}>
+          Alleen {lijst.alleenOrders.length === 1 ? 'order' : 'orders'}{' '}
+          {lijst.alleenOrders.map((o) => o.ordernummer).join(', ')}
+        </div>
+      )}
       {periodeTekst({ van, tot }) && (
         <div className="pick-mobiel-extra" style={{ padding: '4px 12px' }}>
           Leverdatum {periodeTekst({ van, tot })}
@@ -334,6 +340,7 @@ export default function PicklijstMobiel() {
           <Klaar
             klant={klant}
             klantId={klantId}
+            query={periodeQuery({ van, tot, order })}
             aantalRegels={stappen.length}
             minder={minder}
             tekorten={tekorten}
@@ -864,7 +871,7 @@ function Leeg({ tekorten }) {
   )
 }
 
-function Klaar({ klant, klantId, aantalRegels, minder = 0, tekorten, rapportFout, onRapport, onVorige, onOpnieuw }) {
+function Klaar({ klant, klantId, query = '', aantalRegels, minder = 0, tekorten, rapportFout, onRapport, onVorige, onOpnieuw }) {
   return (
     <div className="pick-mobiel-klaar">
       <h1>Klaar</h1>
@@ -888,7 +895,7 @@ function Klaar({ klant, klantId, aantalRegels, minder = 0, tekorten, rapportFout
         <button type="button" className="btn btn-secondary" onClick={onOpnieuw}>
           Opnieuw
         </button>
-        <Link className="btn btn-secondary" to={`/picklijsten/${klantId}`}>
+        <Link className="btn btn-secondary" to={`/picklijsten/${klantId}${query}`}>
           PDF picklijst
         </Link>
         <Link className="btn btn-secondary" to="/picklijsten">

@@ -18,7 +18,7 @@ function aantal(v) {
 export default function KlantPicklijstAfdruk() {
   const { klantId } = useParams()
   const [searchParams] = useSearchParams()
-  const { van, tot } = leesPeriode(searchParams)
+  const { van, tot, order } = leesPeriode(searchParams)
   const { profile } = useAuth()
   const [lijst, setLijst] = useState(null)
   const [error, setError] = useState(null)
@@ -31,7 +31,7 @@ export default function KlantPicklijstAfdruk() {
   useEffect(() => {
     let actief = true
     setError(null)
-    maakPicklijstPerKlant(klantId, { van, tot })
+    maakPicklijstPerKlant(klantId, { van, tot, order })
       .then((l) => {
         if (!actief) return
         setLijst(l)
@@ -41,7 +41,7 @@ export default function KlantPicklijstAfdruk() {
     return () => {
       actief = false
     }
-  }, [klantId, ververs, van, tot])
+  }, [klantId, ververs, van, tot, order])
 
   async function handleOmboeken() {
     const omboek = lijst.picks.filter((p) => p.omboekenNaarId)
@@ -120,7 +120,11 @@ export default function KlantPicklijstAfdruk() {
       <div className="afdruk-pagina pick-pagina">
         <div className="doc-kop">
           <div className="doc-titelblok">
-            <h1 className="doc-titel">Picklijst (klant)</h1>
+            <h1 className="doc-titel">{!lijst.alleenOrders
+                ? 'Picklijst (klant)'
+                : lijst.alleenOrders.length === 1
+                  ? `Picklijst order ${lijst.alleenOrders[0].ordernummer}`
+                  : 'Picklijst orders'}</h1>
             <div className="doc-nummer">
               {klant.klantcode} — {klant.naam}
             </div>
@@ -133,7 +137,8 @@ export default function KlantPicklijstAfdruk() {
           <Veld label="Klant">
             {klant.klantcode} — {klant.naam}
           </Veld>
-          <Veld label="Open orders">{lijst.openOrders}</Veld>
+          {/* Bij gekozen orders staan die al bij "Orders" hieronder. */}
+          {!lijst.alleenOrders && <Veld label="Open orders">{lijst.openOrders}</Veld>}
           {periodeTekst({ van, tot }) && (
             <Veld label="Leverdatum">
               {periodeTekst({ van, tot })}
@@ -256,7 +261,7 @@ export default function KlantPicklijstAfdruk() {
       {qrOpen && (
         <PicklijstQrVenster
           klant={klant}
-          pad={`/picklijsten/${encodeURIComponent(klant.id)}/mobiel${periodeQuery({ van, tot })}`}
+          pad={`/picklijsten/${encodeURIComponent(klant.id)}/mobiel${periodeQuery({ van, tot, order })}`}
           onClose={() => setQrOpen(false)}
         />
       )}

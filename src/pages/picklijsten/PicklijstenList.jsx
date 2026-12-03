@@ -41,9 +41,21 @@ function qrVoor(klant, soort, periode) {
     soort: 'picken',
     pad: padVan(klant.id, '/mobiel' + periodeQuery(periode)),
     inleiding: `Scan de code met de telefoon. De picklijst van ${naam}${
-      periodeTekst(periode) ? ` (leverdatum ${periodeTekst(periode)})` : ''
-    } opent dan.`,
+      periode.ordernummers ? `, alleen ${periode.ordernummers},` : ''
+    }${periodeTekst(periode) ? ` (leverdatum ${periodeTekst(periode)})` : ''} opent dan.`,
   }
+}
+
+function orderDeel(gekozen) {
+  const nummers = gekozen.map((o) => o.ordernummer).filter(Boolean)
+  return {
+    order: gekozen.map((o) => o.id).join(','),
+    ordernummers: `${nummers.length === 1 ? 'order' : 'orders'} ${nummers.join(', ')}`,
+  }
+}
+
+function orderVan(periode) {
+  return { order: periode.order, ordernummers: periode.ordernummers }
 }
 
 export default function PicklijstenList() {
@@ -62,10 +74,13 @@ export default function PicklijstenList() {
   // Datumreeks op leverdatum (zoals in Axapta); leeg = alle open regels.
   const [van, setVan] = useState('')
   const [tot, setTot] = useState('')
+  // Eén of meer ordernummers: dan alleen die orders picken (de klant volgt uit de orders).
+  const [orderInvoer, setOrderInvoer] = useState('')
   const periode = { van, tot }
   const qrRef = useRef(null)
 
-  const openPerKlant = useMemo(() => {
+  // Per verkooporder bij welke klant(regel) hij hoort, zoals in openPerKlant.
+  const { openPerKlant, klantVanOrder } = useMemo(() => {
     const opId = new Map(klanten.map((k) => [k.id, k]))
     const opCode = new Map()
     for (const k of klanten) {
@@ -73,6 +88,7 @@ export default function PicklijstenList() {
       if (code && !opCode.has(code)) opCode.set(code, k)
     }
     const map = {}
+    const perOrder = {}
     for (const o of orders) {
       if (o.status === 'geannuleerd' || o.status === 'geleverd') continue
       const code = String(o.klantcode ?? '').trim()
@@ -91,8 +107,9 @@ export default function PicklijstenList() {
       }
       map[id].aantalOrders += 1
       if (o.ordernummer) map[id].ordernummers.push(o.ordernummer)
+      perOrder[o.id] = id
     }
-    return map
+    return { openPerKlant: map, klantVanOrder: perOrder }
   }, [orders, klanten])
 
   // De keuzelijst wordt bij elke toetsaanslag opnieuw gefilterd.
@@ -146,6 +163,50 @@ export default function PicklijstenList() {
     return gefilterd.length === 1 ? gefilterd[0] : null
   }
 
+  // Leest het veld Ordernummer(s): { orders, klant } of { fout }. Leeg = null.
+  function ordersUitInvoer() {
+    const nummers = [...new Set(orderInvoer.split(/[\s,;]+/).map((n) => n.trim()).filter(Boolean))]
+    if (nummers.length === 0) return null
+    const gevonden = []
+    for (const nummer of nummers) {
+      const o = orders.find((x) => String(x.ordernummer ?? '').trim().toLowerCase() === nummer.toLowerCase())
+      if (!o) return { fout: `Ordernummer ${nummer} bestaat niet.` }
+      if (o.status === 'geannuleerd') return { fout: `Order ${nummer} is geannuleerd.` }
+      if (o.status === 'geleverd') return { fout: `Order ${nummer} is al geleverd.` }
+      if (!klantVanOrder[o.id]) return { fout: `Order ${nummer} heeft geen klant.` }
+      gevonden.push(o)
+    }
+    const klantIds = [...new Set(gevonden.map((o) => klantVanOrder[o.id]))]
+    if (klantIds.length > 1) {
+      return { fout: 'Deze orders horen bij verschillende klanten. Maak per klant een picklijst.' }
+    }
+    const klant = klanten.find((k) => k.id === klantIds[0]) || openPerKlant[klantIds[0]]
+    if (!klant) return { fout: 'Klant van de order niet gevonden.' }
+    return { orders: gevonden, klant }
+  }
+
+  // Klant + periode voor de knoppen. Met ordernummers volgt de klant uit de orders.
+  function keuze() {
+    const uitOrders = ordersUitInvoer()
+    if (!uitOrders) {
+      const k = gekozenKlant()
+      return k ? { klant: k, periode } : null
+    }
+    if (uitOrders.fout) {
+      setFout(uitOrders.fout)
+      return null
+    }
+    const inVeld = zoek.trim() || gekozenId ? vindKlantUitZoek() : null
+    if (inVeld && inVeld.id !== uitOrders.klant.id) {
+      setFout(
+        `De order${uitOrders.orders.length === 1 ? '' : 's'} ${uitOrders.orders.length === 1 ? 'hoort' : 'horen'} bij ${uitOrders.klant.klantcode} — ${uitOrders.klant.naam || ''}, niet bij de gekozen klant. Maak het klantveld leeg of kies de juiste klant.`
+      )
+      return null
+    }
+    setFout(null)
+    return { klant: uitOrders.klant, periode: { ...periode, ...orderDeel(uitOrders.orders) } }
+  }
+
   function gekozenKlant() {
     const k = vindKlantUitZoek()
     if (!k) {
@@ -156,9 +217,10 @@ export default function PicklijstenList() {
     return k
   }
 
-  function toonQr(klant, soort) {
+  // `order` = { order: 'id1,id2', ordernummers } om alleen die orders te picken.
+  function toonQr(klant, soort, order = null) {
     setFout(null)
-    setQr({ klant, soort })
+    setQr({ klant, soort, order })
   }
 
   useEffect(() => {
@@ -167,8 +229,8 @@ export default function PicklijstenList() {
 
   function handleMobiel(e) {
     e.preventDefault()
-    const k = gekozenKlant()
-    if (k) toonQr(k, 'picken')
+    const g = keuze()
+    if (g) toonQr(g.klant, 'picken', g.periode.order ? orderVan(g.periode) : null)
   }
 
   const rapportVan = useMemo(() => {
@@ -180,18 +242,18 @@ export default function PicklijstenList() {
   }, [rapporten])
 
   function handleAfdrukken() {
-    const k = gekozenKlant()
-    if (k) openPicklijst(k.id, periode)
+    const g = keuze()
+    if (g) openPicklijst(g.klant.id, g.periode)
   }
 
   function handleInpakken() {
-    const k = gekozenKlant()
-    if (k) toonQr(k, 'inpakken')
+    const g = keuze()
+    if (g) toonQr(g.klant, 'inpakken')
   }
 
   function handleInpaklijst() {
-    const k = gekozenKlant()
-    if (k) openInpaklijst(k.id)
+    const g = keuze()
+    if (g) openInpaklijst(g.klant.id)
   }
 
   const openRijen = useMemo(() => {
@@ -208,6 +270,7 @@ export default function PicklijstenList() {
   const loading = loadingKlanten || loadingOrders
   const error = errorKlanten || errorOrders
   const klantInVeld = vindKlantUitZoek()
+  const orderUitslag = ordersUitInvoer()
 
   return (
     <div className="content">
@@ -277,6 +340,31 @@ export default function PicklijstenList() {
                   ? `Gekozen: ${klantInVeld.klantcode} — ${klantInVeld.naam || ''}. `
                   : ''}
                 Eerst picken, daarna inpakken: per regel de doos, aan het eind het rapport.
+              </p>
+            </div>
+
+            <div className="field">
+              <label>Ordernummer(s)</label>
+              <input
+                type="text"
+                value={orderInvoer}
+                onChange={(e) => {
+                  setOrderInvoer(e.target.value)
+                  setFout(null)
+                }}
+                placeholder="Bijv. 24301 of 24301, 24305 — leeg = alle open orders van de klant"
+                autoComplete="off"
+              />
+              <p className="hint">
+                {orderUitslag?.orders
+                  ? `Alleen ${orderUitslag.orders.length === 1 ? 'order' : 'orders'} ${orderUitslag.orders
+                      .map((o) => o.ordernummer)
+                      .join(', ')} van ${orderUitslag.klant.klantcode} — ${orderUitslag.klant.naam || ''}. `
+                  : orderUitslag?.fout
+                    ? `${orderUitslag.fout} `
+                    : ''}
+                Meerdere ordernummers scheiden met een komma of spatie; ze moeten bij dezelfde klant horen. De klant
+                hoeft dan niet gekozen te worden.
               </p>
             </div>
 
@@ -364,7 +452,7 @@ export default function PicklijstenList() {
           <div className="card-pad">
             <h2 style={{ marginBottom: 8 }}>{qr.soort === 'inpakken' ? 'Inpakken' : 'Op telefoon'}</h2>
             {(() => {
-              const q = qrVoor(qr.klant, qr.soort, periode)
+              const q = qrVoor(qr.klant, qr.soort, { ...periode, ...(qr.order || {}) })
               return <PicklijstQr klant={q.klant} pad={q.pad} inleiding={q.inleiding} onClose={() => setQr(null)} />
             })()}
           </div>
