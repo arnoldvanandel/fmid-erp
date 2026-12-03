@@ -274,6 +274,14 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Palletbonnen (verzendformulier): per pallet wat erop staat. Blijven
+    // bewaard om later terug te kunnen zien wat er op een pallet stond.
+    match /palletbonnen/{docId} {
+      allow read: if isActive();
+      allow create, update: if isActive();
+      allow delete: if isAdmin();
+    }
+
     match /counters/{docId} {
       allow read: if isActive();
       allow create, update: if isActive();

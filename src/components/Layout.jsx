@@ -27,6 +27,7 @@ const navItems = [
   { to: '/verkooporders/openstaand', label: 'Openstaande orders' },
   { to: '/picklijsten', label: 'Picklijsten', end: true },
   { to: '/picklijsten/rapporten', label: 'Pickrapporten' },
+  { to: '/palletbonnen', label: 'Palletbonnen' },
   { to: '/facturen', label: 'Facturen' },
   { to: '/voorraad', label: 'Voorraad', end: true },
   { to: '/voorraad/mutaties', label: 'Voorraadmutaties' },

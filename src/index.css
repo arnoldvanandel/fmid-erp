@@ -2893,3 +2893,90 @@ input[type="text"].gs-zoek:focus {
     transition: none;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Palletbon invullen (telefoon en pc): zelfde opbouw als picken op telefoon.
+   --------------------------------------------------------------------------- */
+.pallet-inhoud {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.pallet-regel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.pallet-regel.actief {
+  box-shadow: inset 3px 0 0 var(--fmid-groen);
+  padding-left: 10px;
+}
+
+.pallet-regel-kop {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.pallet-regel-kop strong {
+  font-size: 17px;
+  word-break: break-word;
+}
+
+.pallet-regel-nr {
+  flex-shrink: 0;
+  min-width: 1.6em;
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+
+.pallet-regel-velden {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.4fr) 1fr 1fr;
+  gap: 10px;
+}
+
+.pallet-regel-velden .field {
+  margin: 0;
+}
+
+.pallet-stapper {
+  display: flex;
+  gap: 4px;
+}
+
+.pallet-stapper input {
+  min-width: 0;
+  text-align: center;
+}
+
+.pallet-stapper .btn {
+  min-width: 36px;
+}
+
+.pallet-totaal {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.pallet-vinkje {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  margin: 4px 0;
+}
+
+@media (max-width: 480px) {
+  .pallet-regel-velden {
+    grid-template-columns: 1fr 1fr;
+  }
+  .pallet-regel-velden .field:first-child {
+    grid-column: 1 / -1;
+  }
+}

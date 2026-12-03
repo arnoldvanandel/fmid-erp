@@ -30,6 +30,9 @@ import PickrapportAfdruk from './pages/picklijsten/PickrapportAfdruk'
 import PickrapportenList from './pages/picklijsten/PickrapportenList'
 import InpakMobiel from './pages/picklijsten/InpakMobiel'
 import InpaklijstAfdruk from './pages/picklijsten/InpaklijstAfdruk'
+import PalletbonnenList from './pages/palletbonnen/PalletbonnenList'
+import PalletbonInvoer from './pages/palletbonnen/PalletbonInvoer'
+import PalletbonAfdruk from './pages/palletbonnen/PalletbonAfdruk'
 import VoorraadOverzicht from './pages/voorraad/VoorraadOverzicht'
 import OpVoorraadMobiel from './pages/voorraad/OpVoorraadMobiel'
 import OpVoorraadRapport from './pages/voorraad/OpVoorraadRapport'
@@ -333,6 +336,32 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <KlantPicklijstAfdruk />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/palletbonnen"
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <PalletbonnenList />
+                </Layout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/palletbonnen/:id"
+            element={
+              <ProtectedRoute>
+                <PalletbonInvoer />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/palletbonnen/:id/afdruk"
+            element={
+              <ProtectedRoute>
+                <PalletbonAfdruk />
               </ProtectedRoute>
             }
           />
