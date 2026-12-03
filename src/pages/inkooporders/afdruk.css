@@ -418,6 +418,14 @@
   color: var(--fmid-blauw);
 }
 
+.inpakrapport-doos + .inpakrapport-doos {
+  margin-top: 2mm;
+}
+
+.inpakrapport-doos .pick-kop {
+  color: var(--fmid-blauw);
+}
+
 .pick-tekort th {
   background: #6b7280;
 }

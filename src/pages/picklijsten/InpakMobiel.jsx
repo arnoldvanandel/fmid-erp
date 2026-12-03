@@ -329,9 +329,9 @@ export default function InpakMobiel() {
     setRapportFout(null)
   }
 
-  function openInpaklijst() {
+  function openInpakrapport() {
     bewaarRapport()
-    navigate(`/picklijsten/${encodeURIComponent(klantId)}/inpaklijst`)
+    navigate(`/picklijsten/${encodeURIComponent(klantId)}/inpakrapport`)
   }
 
   if (error) {
@@ -380,7 +380,7 @@ export default function InpakMobiel() {
             dozen={dozen}
             rapportFout={rapportFout}
             bewerking={bewerking}
-            onRapport={openInpaklijst}
+            onRapport={openInpakrapport}
             onVorige={vorigeItem}
             onOpnieuw={opnieuw}
             onWijzig={startWijzig}
@@ -679,7 +679,7 @@ function Klaar({
       {fout && <div className="banner banner-danger">{fout}</div>}
       <div className="pick-mobiel-klaar-acties">
         <button type="button" className="btn btn-primary" onClick={onRapport}>
-          PDF inpaklijst
+          PDF inpakrapport
         </button>
         <button type="button" className="btn btn-secondary" onClick={onVorige}>
           Laatste item
