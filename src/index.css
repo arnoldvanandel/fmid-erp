@@ -2980,3 +2980,16 @@ input[type="text"].gs-zoek:focus {
     grid-column: 1 / -1;
   }
 }
+
+/* Actieve pallet tijdens het picken (palletbon). */
+.pick-pallet-balk {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 16px;
+  background: var(--color-primary-tint);
+  border-bottom: 1px solid var(--color-border);
+  font-size: 14px;
+}

@@ -40,6 +40,7 @@ import {
   vulZonderInvoer,
 } from '../../lib/pickVerpakking'
 import { boekVoorraadMutatie } from '../../lib/voorraad'
+import { PalletBalk, PalletKiezer, PalletVraag, leesActievePallet, schrijfActievePallet } from './PickPallet'
 
 function aantal(v) {
   return formatNumber(v, Number.isInteger(Number(v)) ? 0 : 2)
@@ -94,6 +95,11 @@ export default function PicklijstMobiel() {
   const laatstGeklikt = useRef(0)
   const rapportIdRef = useRef('')
   const voortgangSleutel = `picklijst-mobiel-v2-${klantId}${periodeQuery({ van, tot, order })}`
+  // Actieve palletbon: na elk bevestigd artikel vul je in wat er op de pallet gaat.
+  const palletSleutel = `${voortgangSleutel}-pallet`
+  const [pallet, setPallet] = useState(() => leesActievePallet(palletSleutel))
+  const [palletKiezer, setPalletKiezer] = useState(false)
+  const [palletVraag, setPalletVraag] = useState(null)
 
   useEffect(() => {
     let actief = true
@@ -170,7 +176,7 @@ export default function PicklijstMobiel() {
     slaPickrapportOp(rapport).catch((err) => setRapportFout(err.message))
   }
 
-  function gaNaar(volgendeIndex, controleer, bevestigd = gepickt) {
+  function gaNaar(volgendeIndex, controleer, bevestigd = gepickt, naPallet = false) {
     const nu = Date.now()
     if (nu - laatstGeklikt.current < 400) return
     laatstGeklikt.current = nu
@@ -178,6 +184,13 @@ export default function PicklijstMobiel() {
       const meldingFout = controlePickInvoer(stap, invoerVanStap(stap, bevestigd))
       if (meldingFout) {
         setFout(meldingFout)
+        return
+      }
+      // Eerst vragen wat er op de pallet gaat; daarna pas verder.
+      const gepakt = somGepakt(stap, invoerVanStap(stap, bevestigd))
+      if (pallet && !naPallet && gepakt > 0) {
+        setFout(null)
+        setPalletVraag({ volgendeIndex, bevestigd, stap, gepakt })
         return
       }
     }
@@ -193,6 +206,22 @@ export default function PicklijstMobiel() {
     setFout(null)
     setMelding(null)
     setIndex(Math.max(0, Math.min(volgendeIndex, stappen.length)))
+  }
+
+  function kiesPallet(gekozen) {
+    setPallet(gekozen)
+    schrijfActievePallet(palletSleutel, gekozen)
+    setPalletKiezer(false)
+    if (!gekozen && palletVraag) palletVraagKlaar(null)
+  }
+
+  function palletVraagKlaar(tekst) {
+    const vraag = palletVraag
+    setPalletVraag(null)
+    if (!vraag) return
+    laatstGeklikt.current = 0
+    gaNaar(vraag.volgendeIndex, true, vraag.bevestigd, true)
+    if (tekst) setMelding(tekst)
   }
 
   function overslaan() {
@@ -305,6 +334,7 @@ export default function PicklijstMobiel() {
   return (
     <div className="pick-mobiel">
       <Kop klant={klant} index={klaar ? stappen.length : index} totaal={stappen.length} />
+      <PalletBalk pallet={pallet} onKies={() => setPalletKiezer(true)} />
       {lijst.alleenOrders && (
         <div className="pick-mobiel-extra" style={{ padding: '4px 12px' }}>
           Alleen {lijst.alleenOrders.length === 1 ? 'order' : 'orders'}{' '}
@@ -386,6 +416,29 @@ export default function PicklijstMobiel() {
         </footer>
       )}
 
+      {palletKiezer && (
+        <PalletKiezer
+          huidig={pallet}
+          klant={klant}
+          ordernummer={(lijst.alleenOrders || (lijst.orders?.length === 1 ? lijst.orders : []))
+            .map((o) => o.ordernummer)
+            .filter(Boolean)
+            .join(', ')}
+          gebruiker={profile?.naam || profile?.email || ''}
+          onGekozen={kiesPallet}
+          onSluiten={() => setPalletKiezer(false)}
+        />
+      )}
+      {palletVraag && pallet && !palletKiezer && (
+        <PalletVraag
+          key={`${pallet.id}-${palletVraag.stap.sleutel}`}
+          pallet={pallet}
+          stap={palletVraag.stap}
+          gepakt={palletVraag.gepakt}
+          onKlaar={palletVraagKlaar}
+          onWissel={() => setPalletKiezer(true)}
+        />
+      )}
       {camera && (
         <BarcodeCamera
           onCode={(code) => {

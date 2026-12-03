@@ -57,7 +57,8 @@ export function controleDozen(palletbon) {
   return Number(geteld) === totaalDozen(palletbon.regels)
 }
 
-export async function maakPalletbon({ gebruiker = '' } = {}) {
+// `gegevens` vult klant en ordernummer alvast in (bijv. vanuit een picklijst).
+export async function maakPalletbon({ gebruiker = '', gegevens = {} } = {}) {
   const ref = doc(collection(db, 'palletbonnen'))
   const nummer = await runTransaction(db, async (tx) => {
     const tellerRef = doc(db, 'counters', 'palletbonnen')
@@ -68,10 +69,10 @@ export async function maakPalletbon({ gebruiker = '' } = {}) {
     tx.set(ref, {
       palletnummer: nr,
       datum: vandaag(),
-      klantId: '',
-      klantcode: '',
-      klantNaam: '',
-      ordernummer: '',
+      klantId: gegevens.klantId || '',
+      klantcode: gegevens.klantcode || '',
+      klantNaam: gegevens.klantNaam || '',
+      ordernummer: gegevens.ordernummer || '',
       opmerking: '',
       regels: [],
       getelDozen: null,
@@ -148,4 +149,49 @@ export async function klantVanOrder(ordernummer) {
   if (snap.empty) return null
   const o = snap.docs[0].data()
   return { klantId: o.klantId || '', klantcode: o.klantcode || '', klantNaam: o.klantNaam || '' }
+}
+
+// Open palletbonnen, nieuwste eerst (om tijdens het picken een pallet te kiezen).
+export async function openPalletbonnen() {
+  const snap = await getDocs(query(collection(db, 'palletbonnen'), where('status', '==', 'open')))
+  return snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => String(b.palletnummer).localeCompare(String(a.palletnummer), 'nl', { numeric: true }))
+}
+
+// Sleutel van een palletregel die uit een pickstap komt. Bevestig je dezelfde
+// stap opnieuw, dan wordt die regel aangepast in plaats van dubbel geteld.
+export function pickSleutel(stapSleutel) {
+  return `pick:${stapSleutel}`
+}
+
+export function regelVanPick(bon, stapSleutel) {
+  return (bon?.regels || []).find((r) => r.sleutel === pickSleutel(stapSleutel)) || null
+}
+
+// Zet een gepickt artikel op de palletbon (of haalt het eraf bij 0 dozen).
+export async function zetPickOpPalletbon(id, { stapSleutel, artikelId, artikelnummer, artikelnaam, perDoos, volleDozen, rest }) {
+  const bon = await laadPalletbon(id)
+  if (bon.status === 'afgerond') {
+    throw new Error(`Palletbon ${bon.palletnummer} is al afgerond. Kies een andere pallet.`)
+  }
+  const sleutel = pickSleutel(stapSleutel)
+  const regel = {
+    sleutel,
+    artikelId: artikelId || '',
+    artikelnummer: artikelnummer || '',
+    artikelnaam: artikelnaam || '',
+    perDoos: getal(perDoos) || '',
+    volleDozen: Math.floor(getal(volleDozen)),
+    rest: getal(rest) || '',
+  }
+  const leeg = !regel.volleDozen && !regel.rest
+  const regels = (bon.regels || []).filter((r) => r.sleutel !== sleutel)
+  const plek = (bon.regels || []).findIndex((r) => r.sleutel === sleutel)
+  if (!leeg) {
+    if (plek >= 0) regels.splice(plek, 0, regel)
+    else regels.push(regel)
+  }
+  await slaPalletbonOp(id, { regels })
+  return { ...bon, regels }
 }
