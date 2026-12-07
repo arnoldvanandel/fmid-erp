@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useRef, useState } from 'react'
 import { code128Modules } from '../../lib/code128'
-import { familieVan, fotoUrl, heeftPpwrQr, labelDatum, merkBestand, LABEL_MAAT, PPWR_QR } from '../../lib/labels'
+import { familieVan, fotoUrl, heeftPpwrQr, labelDatum, merkBestand, LABEL_MAAT, PCC_VERPAKKINGSCODE, PPWR_QR } from '../../lib/labels'
 
 // Excel-kolombreedte (teken) naar millimeter, dezelfde omrekening als Excel.
 const MM_PER_PT = 25.4 / 72
@@ -366,12 +366,14 @@ function Pcc({ label, foto, datum }) {
       <FotoAbs src={foto} x={x[1] + 0.6} y={y[7] + 0.4} w={x[4] - x[1] - 1.2} h={y[12] - y[7] - 0.8} />
       {metQr && (
         <>
-          <Beeld src={PPWR_QR} x={x[1] + 0.8} y={y[13] + 1.2} w={17.5} h={y[17] - y[13] - 2.4} />
-          <Vlak x={x[1] + 19} y={y[13]} w={x[4] - x[1] - 19} h={(y[17] - y[13]) / 2} size={10} vet align="center">
-            BN:
+          {/* Zoals het sjabloon van PCC (nov. 2026): kleine QR-code, daarnaast
+              "BN jj-mm" met de verpakkingscode eronder. */}
+          <Beeld src={PPWR_QR} x={x[1] + 0.8} y={y[13] + 4.5} w={13} h={14} />
+          <Vlak x={x[1] + 14.5} y={y[13]} w={x[4] - x[1] - 14.5} h={11} size={11} align="center">
+            BN {datum}
           </Vlak>
-          <Vlak x={x[1] + 19} y={(y[13] + y[17]) / 2} w={x[4] - x[1] - 19} h={4.5} size={10} align="center">
-            {datum}
+          <Vlak x={x[1] + 14.5} y={y[13] + 11} w={x[4] - x[1] - 14.5} h={5} size={9} align="center">
+            {PCC_VERPAKKINGSCODE}
           </Vlak>
         </>
       )}

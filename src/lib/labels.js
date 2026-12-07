@@ -36,6 +36,10 @@ export const LABEL_KLANTEN = [
 // Alleen het label PCC krijgt hem; PCC-V, -INOX, -KK, -M-C en -M-C1 niet.
 export const PPWR_QR = '/labels/ppwr-qr.png'
 
+// Verpakkingscode (packaging ID) onder de batchcode, volgens het sjabloon van PCC.
+// Zelfde code voor doos en zak.
+export const PCC_VERPAKKINGSCODE = 'VP-01-F'
+
 export function heeftPpwrQr(soort) {
   return soort === 'PCC'
 }
@@ -110,11 +114,13 @@ export function verpakkingVan(label) {
 }
 
 // PCC drukt de datum als jj/mm, BET als mm-dd-jj (Excel-opmaak van die bladen).
+// Het label PCC (met PPWR-QR) volgt het sjabloon van PCC: jj-mm.
 export function labelDatum(soort, datum = new Date()) {
   const jj = String(datum.getFullYear()).slice(2)
   const mm = String(datum.getMonth() + 1).padStart(2, '0')
   const dd = String(datum.getDate()).padStart(2, '0')
   if (soort === 'BET') return `${mm}-${dd}-${jj}`
+  if (heeftPpwrQr(soort)) return `${jj}-${mm}`
   return `${jj}/${mm}`
 }
 
