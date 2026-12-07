@@ -9,6 +9,7 @@ import { mailInkooporder } from '../../lib/inkooporderMail'
 import { haalArtikelenOp, haalArtikelOpNummer } from '../../lib/artikelZoeken'
 import { inkoopprijsPerEenheid, staffelRegels } from '../../lib/staffel'
 import ArtikelKiezer from '../../components/ArtikelKiezer'
+import ArtikelVenster from '../../components/ArtikelVenster'
 import MailVenster, { MailStatus } from '../../components/MailVenster'
 import { GetalCel, gridToets } from '../../components/RegelGrid'
 import OntvangstVenster from './OntvangstVenster'
@@ -147,6 +148,7 @@ export default function InkooporderForm({ inkooporder, onDone }) {
   const [ontvangstOpen, setOntvangstOpen] = useState(false)
   // Stickervenster: 'knop' (via de knop) of 'naMail' (direct na het mailen van de order).
   const [stickersOpen, setStickersOpen] = useState(null)
+  const [hoofdtabelRegel, setHoofdtabelRegel] = useState(null) // dubbelklik op artikel
   const [error, setError] = useState(null)
   // "Opslaan als sjabloon": null = dicht, anders de ingevulde naam.
   const [sjabloonNaam, setSjabloonNaam] = useState(null)
@@ -647,6 +649,14 @@ export default function InkooporderForm({ inkooporder, onDone }) {
         />
       )}
 
+      {hoofdtabelRegel && (
+        <ArtikelVenster
+          artikelId={hoofdtabelRegel.artikelId}
+          artikelnummer={hoofdtabelRegel.artikelnummer}
+          onClose={() => setHoofdtabelRegel(null)}
+        />
+      )}
+
       {stickersOpen && (
         <StickerVenster
           inkooporder={inkooporder}
@@ -730,7 +740,13 @@ export default function InkooporderForm({ inkooporder, onDone }) {
                   onClick={() => setGeselecteerdeRegel(r.id)}
                 >
                   <td className="regel-grid-selector">{geselecteerdeRegel === r.id ? '▸' : ''}</td>
-                  <td className="alleen-lezen">{r.artikelnummer}</td>
+                  <td
+                    className="alleen-lezen naar-hoofdtabel"
+                    title="Dubbelklik om het artikel te openen"
+                    onDoubleClick={() => r.artikelId && setHoofdtabelRegel(r)}
+                  >
+                    {r.artikelnummer}
+                  </td>
                   <td className="num">
                     <GetalCel
                       rij={i}

@@ -1,13 +1,17 @@
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { haalArtikelOpNummer, useArtikelZoeken } from '../lib/artikelZoeken'
+import ArtikelVenster from './ArtikelVenster'
 
 // Invoerveld voor een artikelnummer met suggesties terwijl je typt. Zoekt in
 // Firestore (zie lib/artikelZoeken.js) in plaats van alle artikelen te laden.
 // `onKies` krijgt het artikel als de tekst exact een artikelnummer is, anders null.
-export default function ArtikelKiezer({ value, onChange, onKies, filter, ...inputProps }) {
+// Dubbelklik op het veld opent dat artikel uit het artikelbestand ("Ga naar
+// hoofdtabel" zoals in Axapta).
+export default function ArtikelKiezer({ value, onChange, onKies, filter, onDoubleClick, ...inputProps }) {
   const lijstId = useId()
   const { artikelen } = useArtikelZoeken(value, { max: 30, filter })
   const laatsteRef = useRef(null)
+  const [hoofdtabel, setHoofdtabel] = useState(null)
 
   useEffect(() => {
     const tekst = String(value || '').trim().toLowerCase()
@@ -44,7 +48,15 @@ export default function ArtikelKiezer({ value, onChange, onKies, filter, ...inpu
         autoComplete="off"
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        title={inputProps.title ?? (value ? 'Dubbelklik om het artikel te openen' : undefined)}
         {...inputProps}
+        onDoubleClick={(e) => {
+          onDoubleClick?.(e)
+          const artikel = laatsteRef.current
+          if (e.defaultPrevented || !artikel) return
+          e.preventDefault()
+          setHoofdtabel(artikel)
+        }}
       />
       <datalist id={lijstId}>
         {artikelen.map((a) => (
@@ -53,6 +65,13 @@ export default function ArtikelKiezer({ value, onChange, onKies, filter, ...inpu
           </option>
         ))}
       </datalist>
+      {hoofdtabel && (
+        <ArtikelVenster
+          artikelId={hoofdtabel.id}
+          artikelnummer={hoofdtabel.artikelnummer}
+          onClose={() => setHoofdtabel(null)}
+        />
+      )}
     </>
   )
 }
