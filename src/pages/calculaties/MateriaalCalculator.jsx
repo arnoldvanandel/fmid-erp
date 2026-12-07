@@ -57,6 +57,7 @@ export default function MateriaalCalculator({ waarde, onOvernemen, onAnnuleren }
         materiaal: r.materiaal,
         vorm: r.vorm,
         maat: r.maat,
+        ...(vorm.metWanddikte ? { wanddikte: r.wanddikte } : {}),
         lengte: r.lengte,
         lengteToeslag: r.lengteToeslag,
         prijsPer: r.prijsPer,
@@ -93,10 +94,28 @@ export default function MateriaalCalculator({ waarde, onOvernemen, onAnnuleren }
               ))}
             </select>
           </div>
-          <div className="field">
-            <label>{vorm.maatLabel} (mm)</label>
-            <input type="number" min="0" step="any" value={m.maat} onChange={(e) => set('maat', e.target.value)} />
-            {r.vorm !== 'rond' && <span className="hint">Maat tussen twee platte zijden.</span>}
+          {/* Bij een buis staat de wanddikte onder de buitendiameter, in dezelfde kolom. */}
+          <div>
+            <div className="field">
+              <label>{vorm.maatLabel} (mm)</label>
+              <input type="number" min="0" step="any" value={m.maat} onChange={(e) => set('maat', e.target.value)} />
+              {r.vorm !== 'rond' && !vorm.metWanddikte && <span className="hint">Maat tussen twee platte zijden.</span>}
+            </div>
+            {vorm.metWanddikte && (
+              <div className="field">
+                <label>Wanddikte (mm)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={m.wanddikte ?? ''}
+                  onChange={(e) => set('wanddikte', e.target.value)}
+                />
+                {r.binnendiameter > 0 && (
+                  <span className="hint">Binnendiameter {formatNumber(r.binnendiameter, 2)} mm</span>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -146,14 +165,14 @@ export default function MateriaalCalculator({ waarde, onOvernemen, onAnnuleren }
         </div>
 
         <div className="card" style={{ padding: '10px 14px', marginTop: 4 }}>
-          {r.maat > 0 && (
+          {r.oppervlak > 0 && (
             <>
               <Regel label="Gewicht per meter">{formatNumber(r.kgPerMeter, 3)} kg/m</Regel>
               <Regel label="Gewicht per stuk">{formatNumber(r.kgPerStuk, 3)} kg</Regel>
             </>
           )}
           <Regel label="Lengte per stuk (product + toeslag)">{formatNumber(r.zaaglengte, 1)} mm</Regel>
-          {r.prijsPer === 'kg' && r.maat > 0 && (
+          {r.prijsPer === 'kg' && r.oppervlak > 0 && (
             <Regel label="Prijs per meter">€ {formatNumber(r.prijsPerMeter, 4)}</Regel>
           )}
           <Regel label="Materiaal per stuk, zonder toeslag">€ {formatNumber(r.kaal, 4)}</Regel>
