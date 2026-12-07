@@ -307,7 +307,8 @@ function Pcc({ label, foto, datum }) {
               <td />
               <td className="rand-l rand-t rand-b" colSpan={3} rowSpan={4} />
               <td className="rand-r rand-t cel-code" colSpan={2} rowSpan={3}>
-                <Streepjescode waarde={label.barcode} hoogte={codeHoog} />
+                {/* 3 mm lager dan de cel, zodat er ruimte is tussen de lijn en de streepjes. */}
+                <Streepjescode waarde={label.barcode} hoogte={codeHoog - 3} />
               </td>
             </Rij>
             <Rij grid={PCC} n={15}>
