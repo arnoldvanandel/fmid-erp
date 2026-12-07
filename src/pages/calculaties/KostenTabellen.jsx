@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatNumber } from '../../lib/format'
 import { KOSTENSOORTEN, STANDAARD_UURTARIEF, bewerkingKosten } from '../../lib/calculaties'
 import { GetalCel } from '../../components/RegelGrid'
@@ -10,6 +10,53 @@ import MateriaalCalculator from './MateriaalCalculator'
 // `wijzig(veld, lijst)` krijgt de nieuwe lijst 'bewerkingen' of 'kosten'.
 export default function KostenTabellen({ bewerkingen, kosten, aantallen: aantallenLijst, wijzig }) {
   const [calculatorRegel, setCalculatorRegel] = useState(null) // index in kosten
+  const bewerkingenRef = useRef(null) // <tbody> van de bewerkingen
+  const kostenRef = useRef(null) // <tbody> van de kosten
+  const [focusDoel, setFocusDoel] = useState(null) // { lijst, index } na Enter
+  // Laatste lijsten, voor Enter: die voegt pas na het verlaten van de cel toe.
+  const lijstenRef = useRef({ bewerkingen, kosten })
+  lijstenRef.current = { bewerkingen, kosten }
+
+  function nieuweBewerking(lijst) {
+    return {
+      omschrijving: '',
+      instelMinuten: '',
+      stukSeconden: '',
+      uurtarief: lijst.at(-1)?.uurtarief ?? STANDAARD_UURTARIEF,
+    }
+  }
+
+  function nieuweKosten(soort) {
+    return { soort, omschrijving: '', perStuk: '', eenmalig: '' }
+  }
+
+  // Enter in een regel, zoals in Axapta: naar de volgende regel, of op de
+  // laatste regel een nieuwe regel erbij. Ook als de focus op het kruisje
+  // staat; Enter verwijdert de regel dus nooit.
+  function regelToets(e, lijst, index) {
+    if (e.key !== 'Enter' || e.target.tagName === 'TEXTAREA') return
+    e.preventDefault()
+    e.target.blur() // getalcel eerst vastleggen
+    setTimeout(() => {
+      const huidig = lijstenRef.current[lijst]
+      if (index >= huidig.length - 1) {
+        const nieuw =
+          lijst === 'bewerkingen' ? nieuweBewerking(huidig) : nieuweKosten(huidig.at(-1)?.soort || 'Materiaal')
+        wijzig(lijst, [...huidig, nieuw])
+      }
+      setFocusDoel({ lijst, index: index + 1 })
+    }, 0)
+  }
+
+  useEffect(() => {
+    if (!focusDoel) return
+    const tbody = (focusDoel.lijst === 'bewerkingen' ? bewerkingenRef : kostenRef).current
+    const veld = tbody?.rows[focusDoel.index]?.querySelector('input, select')
+    if (veld) {
+      veld.focus()
+      setFocusDoel(null)
+    }
+  }, [focusDoel, bewerkingen, kosten])
 
   function setRegel(lijst, index, veld, waarde) {
     const huidig = lijst === 'bewerkingen' ? bewerkingen : kosten
@@ -68,17 +115,7 @@ export default function KostenTabellen({ bewerkingen, kosten, aantallen: aantall
         <button
           type="button"
           className="btn btn-secondary btn-sm"
-          onClick={() =>
-            wijzig('bewerkingen', [
-              ...bewerkingen,
-              {
-                omschrijving: '',
-                instelMinuten: '',
-                stukSeconden: '',
-                uurtarief: bewerkingen.at(-1)?.uurtarief ?? STANDAARD_UURTARIEF,
-              },
-            ])
-          }
+          onClick={() => wijzig('bewerkingen', [...bewerkingen, nieuweBewerking(bewerkingen)])}
         >
           + Bewerking
         </button>
@@ -103,7 +140,7 @@ export default function KostenTabellen({ bewerkingen, kosten, aantallen: aantall
               <th></th>
             </tr>
           </thead>
-          <tbody>
+          <tbody ref={bewerkingenRef}>
             {bewerkingen.length === 0 ? (
               <tr>
                 <td colSpan={7 + aantallenLijst.length} className="regel-grid-leeg">
@@ -112,7 +149,7 @@ export default function KostenTabellen({ bewerkingen, kosten, aantallen: aantall
               </tr>
             ) : (
               bewerkingen.map((b, i) => (
-                <tr key={i}>
+                <tr key={i} onKeyDown={(e) => regelToets(e, 'bewerkingen', i)}>
                   <td>
                     <input
                       type="text"
@@ -155,6 +192,7 @@ export default function KostenTabellen({ bewerkingen, kosten, aantallen: aantall
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
+                      tabIndex={-1}
                       onClick={() => verwijderRegel('bewerkingen', i)}
                       aria-label="Bewerking verwijderen"
                     >
@@ -190,15 +228,7 @@ export default function KostenTabellen({ bewerkingen, kosten, aantallen: aantall
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={() => {
-              wijzig('kosten', [
-                ...kosten,
-                {
-                  soort: 'Materiaal',
-                  omschrijving: '',
-                  perStuk: '',
-                  eenmalig: '',
-                },
-              ])
+              wijzig('kosten', [...kosten, nieuweKosten('Materiaal')])
               setCalculatorRegel(kosten.length)
             }}
           >
@@ -207,17 +237,7 @@ export default function KostenTabellen({ bewerkingen, kosten, aantallen: aantall
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            onClick={() =>
-              wijzig('kosten', [
-                ...kosten,
-                {
-                  soort: 'Uitbesteed',
-                  omschrijving: '',
-                  perStuk: '',
-                  eenmalig: '',
-                },
-              ])
-            }
+            onClick={() => wijzig('kosten', [...kosten, nieuweKosten('Uitbesteed')])}
           >
             + Overige kosten
           </button>
@@ -239,7 +259,7 @@ export default function KostenTabellen({ bewerkingen, kosten, aantallen: aantall
               <th></th>
             </tr>
           </thead>
-          <tbody>
+          <tbody ref={kostenRef}>
             {kosten.length === 0 ? (
               <tr>
                 <td colSpan={5 + aantallenLijst.length} className="regel-grid-leeg">
@@ -248,7 +268,7 @@ export default function KostenTabellen({ bewerkingen, kosten, aantallen: aantall
               </tr>
             ) : (
               kosten.map((k, i) => (
-                <tr key={i}>
+                <tr key={i} onKeyDown={(e) => regelToets(e, 'kosten', i)}>
                   <td>
                     <select
                       value={k.soort}
@@ -291,6 +311,7 @@ export default function KostenTabellen({ bewerkingen, kosten, aantallen: aantall
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
+                        tabIndex={-1}
                         onClick={() => setCalculatorRegel(i)}
                         title="Materiaalprijs per stuk berekenen"
                       >
@@ -300,6 +321,7 @@ export default function KostenTabellen({ bewerkingen, kosten, aantallen: aantall
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
+                      tabIndex={-1}
                       onClick={() => verwijderRegel('kosten', i)}
                       aria-label="Kostenregel verwijderen"
                     >
