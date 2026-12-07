@@ -16,6 +16,7 @@ import {
 } from '../../lib/calculaties'
 import { aanbiedingMailTekst, aanbiedingTitel, mailAanbieding } from '../../lib/calculatieMail'
 import ArtikelKiezer from '../../components/ArtikelKiezer'
+import ArtikelVenster from '../../components/ArtikelVenster'
 import { GetalCel, gridToets } from '../../components/RegelGrid'
 import MailVenster, { MailStatus } from '../../components/MailVenster'
 import KlantKiezerVenster from './KlantKiezerVenster'
@@ -82,6 +83,7 @@ export default function ArtikelAanbiedingForm({ aanbieding: start, onDone }) {
   const [mailen, setMailen] = useState(false)
   const [klantKiezen, setKlantKiezen] = useState(false)
   const [calcVenster, setCalcVenster] = useState(null) // { regels, start, bron }
+  const [hoofdtabelRegel, setHoofdtabelRegel] = useState(null) // dubbelklik op artikel
   const [nieuwArtikel, setNieuwArtikel] = useState(false)
 
   // De status verandert na het mailen buiten het formulier om.
@@ -450,7 +452,13 @@ export default function ArtikelAanbiedingForm({ aanbieding: start, onDone }) {
               const prijs = calc ? calc.prijs : r.prijs
               return (
                 <tr key={r.sleutel}>
-                  <td className="alleen-lezen">{r.artikelnummer}</td>
+                  <td
+                    className="alleen-lezen naar-hoofdtabel"
+                    title="Dubbelklik om het artikel te openen"
+                    onDoubleClick={() => r.artikelId && setHoofdtabelRegel(r)}
+                  >
+                    {r.artikelnummer}
+                  </td>
                   <td>
                     <input
                       type="text"
@@ -673,6 +681,14 @@ export default function ArtikelAanbiedingForm({ aanbieding: start, onDone }) {
           gebruiker={gebruiker}
           onToegevoegd={voegNieuwArtikelToe}
           onAnnuleren={() => setNieuwArtikel(false)}
+        />
+      )}
+
+      {hoofdtabelRegel && (
+        <ArtikelVenster
+          artikelId={hoofdtabelRegel.artikelId}
+          artikelnummer={hoofdtabelRegel.artikelnummer}
+          onClose={() => setHoofdtabelRegel(null)}
         />
       )}
 

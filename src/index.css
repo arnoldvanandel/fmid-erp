@@ -681,6 +681,12 @@ table.data-table {
   user-select: none;
 }
 
+/* Alleen-lezen artikelveld dat met dubbelklik het artikel opent. */
+input.naar-hoofdtabel[readonly] {
+  background: var(--color-bg);
+  cursor: pointer;
+}
+
 .regel-grid td input {
   width: 100%;
   min-width: 70px;

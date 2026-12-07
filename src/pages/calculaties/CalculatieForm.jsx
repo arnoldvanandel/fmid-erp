@@ -24,6 +24,7 @@ import {
 import { aanbiedingMailTekst, aanbiedingTitel, mailAanbieding } from '../../lib/calculatieMail'
 import { GetalCel } from '../../components/RegelGrid'
 import MailVenster, { MailStatus } from '../../components/MailVenster'
+import ArtikelVenster from '../../components/ArtikelVenster'
 import { DocumentenTab } from '../artikelen/ArtikelForm'
 import KostenTabellen from './KostenTabellen'
 
@@ -107,6 +108,7 @@ export default function CalculatieForm({ calculatie: start, startFout = null, on
   const [error, setError] = useState(startFout)
   const [melding, setMelding] = useState(null)
   const [mail, setMail] = useState(null) // { gegevens, tekst }
+  const [hoofdtabel, setHoofdtabel] = useState(false) // dubbelklik op artikelnummer
   const [mailen, setMailen] = useState(false)
   const [klantKiezen, setKlantKiezen] = useState(false)
 
@@ -321,7 +323,14 @@ export default function CalculatieForm({ calculatie: start, startFout = null, on
         </div>
         <div className="field">
           <label>Artikel</label>
-          <input type="text" value={calculatie.artikelnummer || ''} disabled />
+          <input
+            type="text"
+            className="naar-hoofdtabel"
+            value={calculatie.artikelnummer || ''}
+            readOnly
+            title={calculatie.artikelId ? 'Dubbelklik om het artikel te openen' : undefined}
+            onDoubleClick={() => calculatie.artikelId && setHoofdtabel(true)}
+          />
         </div>
         <div className="field">
           <label>Status</label>
@@ -356,7 +365,14 @@ export default function CalculatieForm({ calculatie: start, startFout = null, on
             <div className="field-row">
               <div className="field">
                 <label>Ons artikelnummer</label>
-                <input type="text" value={calculatie.artikelnummer || ''} disabled />
+                <input
+                  type="text"
+                  className="naar-hoofdtabel"
+                  value={calculatie.artikelnummer || ''}
+                  readOnly
+                  title={calculatie.artikelId ? 'Dubbelklik om het artikel te openen' : undefined}
+                  onDoubleClick={() => calculatie.artikelId && setHoofdtabel(true)}
+                />
                 <span className="hint">Eerste 3 letters van de klant + het artikelnummer van de klant.</span>
               </div>
               <div className="field">
@@ -656,6 +672,14 @@ export default function CalculatieForm({ calculatie: start, startFout = null, on
           huidigeKlantId={form.klantId}
           onKies={kiesKlant}
           onAnnuleren={() => setKlantKiezen(false)}
+        />
+      )}
+
+      {hoofdtabel && (
+        <ArtikelVenster
+          artikelId={calculatie.artikelId}
+          artikelnummer={calculatie.artikelnummer}
+          onClose={() => setHoofdtabel(false)}
         />
       )}
 
