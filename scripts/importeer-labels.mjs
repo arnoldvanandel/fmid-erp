@@ -100,19 +100,30 @@ for (const label of labels) {
   else opCompact.set(c, null)
 }
 
+function nummerVarianten(artikelnummer) {
+  const nr = sleutel(artikelnummer)
+  if (!nr) return []
+  const uit = new Set([nr])
+  // FMID: PCC2301012012 ↔ label artNr 2301012012
+  if (nr.startsWith('pcc') && nr.length > 3) uit.add(nr.slice(3))
+  else if (/^\d/.test(nr)) uit.add(`pcc${nr}`)
+  return [...uit]
+}
+
 function labelsVoor(artikel) {
   const gevonden = new Map()
   const codes = [artikel.barcode, artikel.barcodeDoos, artikel.barcodeZak, ...(artikel.barcodeCodes || [])]
   for (const c of codes) {
     for (const label of opBarcode.get(code(c)) || []) gevonden.set(`${label.id}|${label.barcode}`, label)
   }
-  const nr = sleutel(artikel.artikelnummer)
-  if (nr) {
+  for (const nr of nummerVarianten(artikel.artikelnummer)) {
     for (const label of opNummer.get(nr) || []) gevonden.set(`${label.id}|${label.barcode}`, label)
   }
   if (gevonden.size === 0) {
-    const extra = opCompact.get(compact(artikel.artikelnummer))
-    for (const label of extra || []) gevonden.set(`${label.id}|${label.barcode}`, label)
+    for (const nr of nummerVarianten(artikel.artikelnummer)) {
+      const extra = opCompact.get(compact(nr))
+      for (const label of extra || []) gevonden.set(`${label.id}|${label.barcode}`, label)
+    }
   }
   return [...gevonden.values()]
 }

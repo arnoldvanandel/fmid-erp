@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore'
 import { db } from '../firebase'
 import { bonfixArtikelnummerVanBarcode } from './bonfixBarcodes'
+import { artikelnummerKandidaten, labelArtNrVanCode } from './labelBarcodes'
 
 // Met ~17.000 artikelen (Axapta-import) halen we nooit meer de hele collectie
 // op: dat is traag en kost per keer 17.000 Firestore-reads. In plaats daarvan
@@ -126,11 +127,25 @@ export async function haalArtikelOpBarcode(code) {
     )
     if (gevonden) return gevonden
   }
-  const opNummer = await haalArtikelOpNummer(waarde)
-  if (opNummer) return opNummer
+  for (const kandidaat of artikelnummerKandidaten(waarde)) {
+    const opNummer = await haalArtikelOpNummer(kandidaat)
+    if (opNummer) return opNummer
+  }
   // Bonfix-verpakking: EAN → BON… (zoals A-barcodes naar A-artikelen).
   const bonNummer = bonfixArtikelnummerVanBarcode(waarde)
-  if (bonNummer && bonNummer !== waarde) return haalArtikelOpNummer(bonNummer)
+  if (bonNummer && bonNummer !== waarde) {
+    const bon = await haalArtikelOpNummer(bonNummer)
+    if (bon) return bon
+  }
+  // PCC (en andere labels): EAN of PCC-artNr → PCC… artikelnummer.
+  const labelArtNr = await labelArtNrVanCode(waarde)
+  if (labelArtNr) {
+    for (const kandidaat of artikelnummerKandidaten(labelArtNr)) {
+      if (kandidaat === waarde) continue
+      const artikel = await haalArtikelOpNummer(kandidaat)
+      if (artikel) return artikel
+    }
+  }
   return null
 }
 
