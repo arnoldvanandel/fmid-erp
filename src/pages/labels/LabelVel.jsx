@@ -106,7 +106,7 @@ function pasInVak(nw, nh, x, y, w, h) {
   return { left: x + (w - bw) / 2, top: y + (h - bh) / 2, width: bw, height: bh }
 }
 
-function Beeld({ src, x, y, w, h }) {
+function Beeld({ src, x, y, w, h, dekking }) {
   const imgRef = useRef(null)
   const [passend, setPassend] = useState(null)
   useEffect(() => {
@@ -128,13 +128,21 @@ function Beeld({ src, x, y, w, h }) {
       src={src}
       alt=""
       className="etiket-foto-abs"
-      style={{ left: mm(plek.left), top: mm(plek.top), width: mm(plek.width), height: mm(plek.height) }}
+      style={{
+        left: mm(plek.left),
+        top: mm(plek.top),
+        width: mm(plek.width),
+        height: mm(plek.height),
+        opacity: dekking,
+      }}
     />
   )
 }
 
-function FotoAbs({ src, x, y, w, h }) {
-  return <Beeld src={src} x={x} y={y} w={w} h={h} />
+// dekking < 1 maakt de foto lichter op het witte etiket. html2canvas kent geen
+// CSS-filter (brightness), wel opacity, dus zo komt het ook op de afdruk.
+function FotoAbs({ src, x, y, w, h, dekking }) {
+  return <Beeld src={src} x={x} y={y} w={w} h={h} dekking={dekking} />
 }
 
 function Tabel({ grid, children }) {
@@ -364,7 +372,14 @@ function Pcc({ label, foto, datum }) {
           </>
         )}
       </Tabel>
-      <FotoAbs src={foto} x={x[1] + 0.6} y={y[7] + 0.4} w={x[4] - x[1] - 1.2} h={y[12] - y[7] - 0.8} />
+      <FotoAbs
+        src={foto}
+        x={x[1] + 0.6}
+        y={y[7] + 0.4}
+        w={x[4] - x[1] - 1.2}
+        h={y[12] - y[7] - 0.8}
+        dekking={metQr ? 0.8 : undefined}
+      />
       {metQr && (
         <>
           {/* Zoals het sjabloon van PCC (nov. 2026): kleine QR-code, daarnaast
