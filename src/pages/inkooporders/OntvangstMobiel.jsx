@@ -6,7 +6,7 @@ import BarcodeKoppelen from '../../components/BarcodeKoppelen'
 import LocatieKiezer from '../../components/LocatieKiezer'
 import { useAuth } from '../../contexts/AuthContext'
 import { useCollection } from '../../hooks/useCollection'
-import { haalArtikelOpBarcode, haalArtikelOpNummer, haalArtikelenOp, zoekArtikelen } from '../../lib/artikelZoeken'
+import { haalArtikelOpBarcode, haalArtikelenOp, zoekArtikelen } from '../../lib/artikelZoeken'
 import { formatNumber } from '../../lib/format'
 import { boekOntvangst, isGeslotenInkooporder } from '../../lib/inkooporders'
 import { zorgLocatie } from '../../lib/locatieZoeken'
@@ -458,22 +458,31 @@ export default function OntvangstMobiel() {
   }
 
   async function bevestigTekst() {
-    const lokaal = uniekeTreffer(tekst)
-    if (lokaal) {
-      kiesArtikel(lokaal)
-      return true
-    }
     const nr = tekst.trim()
     if (!nr) {
       setFout('Kies een artikel.')
       setLijstOpen(true)
       return false
     }
+    const lokaal = uniekeTreffer(tekst)
+    if (lokaal) {
+      kiesArtikel(lokaal)
+      return true
+    }
+    // Zelfde pad als camera / Op voorraad: EAN, doos-/zakbarcode of artikelnummer.
+    // Bonfix-EAN (bijv. 8717845530105) → BON104 22-22.
     try {
-      const exact = await haalArtikelOpNummer(nr)
-      if (exact && !verbergBijOntvangst(exact.artikelnummer)) {
-        kiesArtikel(metOpenRegels(exact))
+      const gevonden = await haalArtikelOpBarcode(nr)
+      if (gevonden && !verbergBijOntvangst(gevonden.artikelnummer)) {
+        setOnbekendeBarcode('')
+        kiesArtikel(metOpenRegels(gevonden))
         return true
+      }
+      if (/^\d{8,}$/.test(nr)) {
+        setOnbekendeBarcode(nr)
+        setFout(`Geen artikel met barcode of artikelnummer "${nr}". Koppel de barcode aan een artikel.`)
+        setLijstOpen(true)
+        return false
       }
     } catch (err) {
       setFout(err.message)

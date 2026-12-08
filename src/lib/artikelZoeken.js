@@ -10,6 +10,7 @@ import {
   where,
 } from 'firebase/firestore'
 import { db } from '../firebase'
+import { bonfixArtikelnummerVanBarcode } from './bonfixBarcodes'
 
 // Met ~17.000 artikelen (Axapta-import) halen we nooit meer de hele collectie
 // op: dat is traag en kost per keer 17.000 Firestore-reads. In plaats daarvan
@@ -118,12 +119,19 @@ export async function haalArtikelOpBarcode(code) {
     waarde
   )
   if (opCodes) return opCodes
-  const opBarcode = await eersteArtikel(
-    await getDocs(query(ref, where('barcode', '==', waarde), limit(2))),
-    waarde
-  )
-  if (opBarcode) return opBarcode
-  return haalArtikelOpNummer(waarde)
+  for (const veld of ['barcode', 'barcodeDoos', 'barcodeZak']) {
+    const gevonden = await eersteArtikel(
+      await getDocs(query(ref, where(veld, '==', waarde), limit(2))),
+      waarde
+    )
+    if (gevonden) return gevonden
+  }
+  const opNummer = await haalArtikelOpNummer(waarde)
+  if (opNummer) return opNummer
+  // Bonfix-verpakking: EAN → BON… (zoals A-barcodes naar A-artikelen).
+  const bonNummer = bonfixArtikelnummerVanBarcode(waarde)
+  if (bonNummer && bonNummer !== waarde) return haalArtikelOpNummer(bonNummer)
+  return null
 }
 
 // Artikelen op id (Firestore staat max. 30 ids per 'in'-query toe).
