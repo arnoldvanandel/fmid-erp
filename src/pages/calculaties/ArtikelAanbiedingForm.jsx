@@ -712,6 +712,7 @@ export default function ArtikelAanbiedingForm({ aanbieding: start, onDone }) {
           gebruikerEmail={profile?.email}
           bezig={mailen}
           width={640}
+          buitenTestfase
           onVersturen={verstuurMail}
           onAnnuleren={() => setMail(null)}
         >

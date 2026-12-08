@@ -160,7 +160,7 @@ export default function Layout({ children }) {
         </nav>
         <div className="sidebar-footer">
           {testfase && (
-            <div className="sidebar-testfase" title="Mail gaat alleen naar de testadressen, behalve inkooporders en stickerbestellingen">
+            <div className="sidebar-testfase" title="Mail gaat alleen naar de testadressen, behalve inkooporders, stickerbestellingen en aanbiedingen">
               Testfase · mail alleen naar {testEmail}
             </div>
           )}

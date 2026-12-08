@@ -31,7 +31,7 @@ function escapeHtml(tekst) {
 // klant of leverancier.
 // Uitzondering: deze soorten mail (veld `soort` in het mail-document) gaan ook
 // tijdens de testfase direct naar de echte ontvangers.
-const BUITEN_TESTFASE = ['inkooporder', 'stickers']
+const BUITEN_TESTFASE = ['inkooporder', 'stickers', 'aanbieding']
 
 function parseEmailLijst(waarde) {
   return String(waarde || '')

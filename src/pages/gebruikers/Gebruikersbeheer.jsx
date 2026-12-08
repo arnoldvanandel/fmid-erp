@@ -22,7 +22,7 @@ function parseTestAdressen(tekst) {
 }
 
 // Testfase: zolang aan, gaat alle mail (bevestigingen, pakbonnen, facturen)
-// alleen naar de testadressen; inkooporders en stickerbestellingen gaan wel echt.
+// alleen naar de testadressen; inkooporders, stickerbestellingen en aanbiedingen gaan wel echt.
 // Wordt afgedwongen in de Cloud Function.
 function TestfaseInstelling() {
   const { profile } = useAuth()
@@ -69,7 +69,7 @@ function TestfaseInstelling() {
       {fout && <div className="banner banner-danger">{fout}</div>}
       <div className={'banner ' + (testfase ? 'banner-warning' : 'banner-info')}>
         {testfase
-          ? `De testfase staat aan: mail gaat alleen naar ${instellingen.testEmail}, met [TEST] in het onderwerp. Uitzondering: inkooporders en stickerbestellingen bij Bonfix gaan wel direct naar de leverancier.`
+          ? `De testfase staat aan: mail gaat alleen naar ${instellingen.testEmail}, met [TEST] in het onderwerp. Uitzondering: inkooporders, stickerbestellingen bij Bonfix en aanbiedingen gaan wel direct naar de leverancier of klant.`
           : 'De testfase staat uit: mail gaat naar de echte ontvangers (klanten en leveranciers).'}
       </div>
       <div className="field-row" style={{ alignItems: 'flex-end' }}>

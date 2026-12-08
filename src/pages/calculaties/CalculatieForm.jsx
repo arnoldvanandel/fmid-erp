@@ -691,6 +691,7 @@ export default function CalculatieForm({ calculatie: start, startFout = null, on
           gebruikerEmail={profile?.email}
           bezig={mailen}
           width={640}
+          buitenTestfase
           onVersturen={verstuurMail}
           onAnnuleren={() => setMail(null)}
         >
