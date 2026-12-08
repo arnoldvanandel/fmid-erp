@@ -12,6 +12,7 @@ import { boekOntvangst, isGeslotenInkooporder } from '../../lib/inkooporders'
 import { zorgLocatie } from '../../lib/locatieZoeken'
 import { evalueerAantal, isVerzamellocatie, leesRecenteArtikelen, onthoudArtikel } from '../../lib/magazijnInvoer'
 import { leesOpenSessieId, sluitOntvangstsessie, voegOntvangstregelToe } from '../../lib/ontvangstrapport'
+import { markeerBezet, useLegeLocaties } from '../../lib/legeLocaties'
 import { boekVoorraadMutatie, haalStandenVanArtikel } from '../../lib/voorraad'
 
 function artikelLabel(artikel) {
@@ -72,6 +73,10 @@ export default function OntvangstMobiel() {
   const [onbekendeBarcode, setOnbekendeBarcode] = useState('')
   const [sessieId, setSessieId] = useState(leesOpenSessieId)
   const locatieVraag = useRef(0)
+  const legeLocaties = useLegeLocaties(
+    gekozenArtikel?.artikelnummer,
+    Boolean(gekozenArtikel) && !ladenLocatie && standen.length === 0
+  )
 
   useEffect(() => {
     document.title = 'Goederen ontvangen'
@@ -590,6 +595,7 @@ export default function OntvangstMobiel() {
             gebruiker,
             bron: 'opvoorraad',
           })
+          markeerBezet(plek.id)
           gekoppeld.push({ aantal: plek.aantal, locatieCode: plek.code, ordernummer: '', leverancier: '', eenheid })
         }
       } else {
@@ -613,6 +619,7 @@ export default function OntvangstMobiel() {
           if (!groepen.has(key)) groepen.set(key, { inkooporderId: deel.inkooporderId, ontvangst: {} })
           groepen.get(key).ontvangst[deel.id] = { aantal: deel.aantal, locatieId: deel.locatieId }
         }
+        plaatsingen.forEach((p) => markeerBezet(p.id))
         for (const groep of groepen.values()) {
           await boekOntvangst({ inkooporderId: groep.inkooporderId, ontvangst: groep.ontvangst, gebruiker })
           geboekteIds.push(...Object.keys(groep.ontvangst))
@@ -844,7 +851,7 @@ export default function OntvangstMobiel() {
                   ) : (
                     <>
                       {standen.length === 0 && extraLocaties.length === 0 && (
-                        <p className="hint">Dit artikel ligt nog nergens, of alleen op de verzamellocatie. Kies een andere locatie.</p>
+                        <p className="hint">Dit artikel ligt nog nergens, of alleen op de verzamellocatie. Kies een lege locatie of typ een andere code.</p>
                       )}
                       <div className="locatie-tegels">
                         {standen.map((s) => (
@@ -880,6 +887,13 @@ export default function OntvangstMobiel() {
                                 aria-label={`Aantal op ${e.code}`}
                               />
                             </div>
+                          ))}
+                        {legeLocaties.length > 0 && standen.length === 0 && extraLocaties.length === 0 &&
+                          legeLocaties.map((l) => (
+                            <button key={l.id} type="button" className="locatie-tegel locatie-tegel-leeg" onClick={() => kiesAndereLocatie(l)}>
+                              <strong>{l.code}</strong>
+                              <span>lege locatie</span>
+                            </button>
                           ))}
                         {andereOpen ? (
                           <div

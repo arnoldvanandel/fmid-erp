@@ -10,6 +10,7 @@ import { haalArtikelOpBarcode, haalArtikelenOp } from '../../lib/artikelZoeken'
 import { formatNumber } from '../../lib/format'
 import { zorgLocatie } from '../../lib/locatieZoeken'
 import { evalueerAantal, isVerzamellocatie, leesRecenteArtikelen, onthoudArtikel } from '../../lib/magazijnInvoer'
+import { markeerBezet, useLegeLocaties } from '../../lib/legeLocaties'
 import { boekVoorraadMutatie, haalStandenVanArtikel } from '../../lib/voorraad'
 
 function toon(n) {
@@ -48,6 +49,7 @@ export default function OpVoorraadMobiel() {
   const [melding, setMelding] = useState(null)
   const [onbekendeBarcode, setOnbekendeBarcode] = useState('')
   const barcodeRef = useRef(null)
+  const legeLocaties = useLegeLocaties(artikel?.artikelnummer, Boolean(artikel) && !ladenStanden && standen.length === 0)
 
   useEffect(() => {
     document.title = 'Op voorraad zetten'
@@ -251,6 +253,7 @@ export default function OpVoorraadMobiel() {
           bron: 'opvoorraad',
           gebruiker: profile?.naam || profile?.email,
         })
+        markeerBezet(plek.id)
       }
       await verversStanden().then((lijst) => setStanden(lijst.filter((s) => !isVerzamellocatie(s.locatieCode))))
       setMelding(`${toon(n)} ${eenheid} op ${plaatsingen.map((p) => p.code).join(', ')} gezet.`)
@@ -401,7 +404,7 @@ export default function OpVoorraadMobiel() {
               ) : (
                 <>
                   {standen.length === 0 && extraLocaties.length === 0 && (
-                    <p className="hint">Dit artikel ligt nog nergens, of alleen op de verzamellocatie. Kies een andere locatie.</p>
+                    <p className="hint">Dit artikel ligt nog nergens, of alleen op de verzamellocatie. Kies een lege locatie of typ een andere code.</p>
                   )}
                   <div className="locatie-tegels">
                     {standen.map((s) => (
@@ -437,6 +440,13 @@ export default function OpVoorraadMobiel() {
                             aria-label={`Aantal op ${l.code}`}
                           />
                         </div>
+                      ))}
+                    {legeLocaties.length > 0 && standen.length === 0 && extraLocaties.length === 0 &&
+                      legeLocaties.map((l) => (
+                        <button key={l.id} type="button" className="locatie-tegel locatie-tegel-leeg" onClick={() => kiesAndereLocatie(l)}>
+                          <strong>{l.code}</strong>
+                          <span>lege locatie</span>
+                        </button>
                       ))}
                     {andereOpen ? (
                       <div
