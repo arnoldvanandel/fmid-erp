@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useRef, useState } from 'react'
+import { forwardRef, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { code128Modules } from '../../lib/code128'
 import { familieVan, fotoUrl, heeftPpwrQr, labelDatum, merkBestand, LABEL_MAAT, PCC_VERPAKKINGSCODE, PPWR_QR } from '../../lib/labels'
 
@@ -29,13 +29,16 @@ const PCC = raster(
   [11.25, 14.25, 18, 21.75, 15.75, 15.75, 18.75, 12.75, 12.75, 12.75, 12.75, 12.75, 11.25, 21.75, 15, 11.25, 17.25],
   [1.140625, 4.28515625, 7.7109375, 5.7109375, 5.85546875, 23.42578125],
 )
+// Laatste kolom smaller dan in Excel (25.140625), net als PCC: 89,2 mm breed,
+// zodat de streepjescode met de verschuiving van 4 mm op de sticker valt.
 const BON = raster(
   [11.25, 14.25, 31.5, 24.75, 15.75, 24, 21, 12.75, 12.75, 5.25, 12.75, 12.75, 11.25, 21.75, 15, 11.25, 17.25],
-  [1.140625, 4.28515625, 9.7109375, 1.42578125, 7.5703125, 25.140625],
+  [1.140625, 4.28515625, 9.7109375, 1.42578125, 7.5703125, 24.0703125],
 )
+// Laatste kolom smaller dan in Excel (26.7109375), net als PCC: 89,2 mm breed.
 const ZEH = raster(
   [11.25, 9.75, 21.75, 22.5, 15.75, 17.25, 15, 18, 12.75, 18, 16.5, 12.75, 22.5, 21.75, 15, 11.25, 17.25],
-  [1.140625, 2.5703125, 7.7109375, 5.7109375, 5.85546875, 26.7109375],
+  [1.140625, 2.5703125, 7.7109375, 5.7109375, 5.85546875, 25.21484375],
 )
 const BET = raster(
   [18, 18, 18.75, 6, 15.75, 15.75, 15.75, 18.75, 15.75, 12.75, 15.75, 12.75, 12.75, 12.75, 10.5, 27.75],
@@ -138,6 +141,32 @@ function Beeld({ src, x, y, w, h, dekking }) {
         opacity: dekking,
       }}
     />
+  )
+}
+
+// Tekst op één regel die kleiner wordt als hij niet in de cel past (niet kleiner dan minPt).
+function PassendeTekst({ children, pt, minPt = 8 }) {
+  const ref = useRef(null)
+  const [grootte, setGrootte] = useState(pt)
+  useLayoutEffect(() => {
+    const span = ref.current
+    const cel = span?.parentElement
+    if (!span || !cel) return
+    span.style.fontSize = `${pt}pt`
+    const stijl = getComputedStyle(cel)
+    // Beide gemeten op het scherm, zodat een eventuele schaal op de pagina niet uitmaakt.
+    const schaal = cel.offsetWidth ? cel.getBoundingClientRect().width / cel.offsetWidth : 1
+    const ruimte = (cel.clientWidth - parseFloat(stijl.paddingLeft) - parseFloat(stijl.paddingRight)) * schaal
+    const nodig = span.getBoundingClientRect().width
+    const nieuw = nodig > ruimte ? Math.max(minPt, Math.floor(((pt * ruimte) / nodig) * 4) / 4) : pt
+    // Ook direct zetten: is de grootte gelijk aan de vorige, dan rendert React niet opnieuw.
+    span.style.fontSize = `${nieuw}pt`
+    setGrootte(nieuw)
+  }, [children, pt, minPt])
+  return (
+    <span ref={ref} style={{ fontSize: `${grootte}pt`, whiteSpace: 'nowrap' }}>
+      {children}
+    </span>
   )
 }
 
@@ -417,7 +446,7 @@ function Bonfix({ label, foto }) {
         <Rij grid={BON} n={4}>
           <td />
           <td className="kader-mid vc" colSpan={5} style={{ fontSize: '11pt' }}>
-            {label.nl1}
+            <PassendeTekst pt={11}>{label.nl1}</PassendeTekst>
           </td>
         </Rij>
         <Rij grid={BON} n={5}>
