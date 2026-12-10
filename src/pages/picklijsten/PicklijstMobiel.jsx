@@ -809,8 +809,8 @@ function StapKaart({ stap, invoer, scan, melding, nulBezig, onScan, onInvoer, on
 
       {stap.tekort > 0 && (
         <div className="banner banner-warning">
-          Niet genoeg op voorraad: {aantal(stap.tekort)} {eenheid} van de {aantal(stap.totaalOpen)} die openstaan. Kies
-          hieronder een inkooporder of pak zonder locatie.
+          Op voorraad: {aantal(Math.max(0, (Number(stap.totaalOpen) || 0) - (Number(stap.tekort) || 0)))} {eenheid} van
+          de {aantal(stap.totaalOpen)} die openstaan. Kies hieronder een inkooporder of pak zonder locatie.
         </div>
       )}
       {melding && <div className="banner banner-info">{melding}</div>}
