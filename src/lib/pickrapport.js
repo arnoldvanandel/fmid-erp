@@ -145,6 +145,25 @@ export function leesPickrapportLokaal(klantId) {
   }
 }
 
+export function wisPickvoortgangLokaal(klantId) {
+  try {
+    sessionStorage.removeItem(SLEUTEL(klantId))
+    const prefix = `picklijst-mobiel-v2-${klantId}`
+    const teWissen = []
+    for (let i = 0; i < sessionStorage.length; i += 1) {
+      const sleutel = sessionStorage.key(i)
+      if (sleutel && (sleutel === SLEUTEL(klantId) || sleutel.startsWith(prefix))) teWissen.push(sleutel)
+    }
+    for (const sleutel of teWissen) sessionStorage.removeItem(sleutel)
+  } catch {
+    // Lokale opslag is optioneel.
+  }
+}
+
+export function gepicktStuks(rapport) {
+  return (rapport?.regels || []).reduce((som, r) => som + (Number(r.aantal) || 0), 0)
+}
+
 function nieuwer(a, b) {
   if (!a) return b
   if (!b) return a
@@ -230,4 +249,27 @@ export async function laadPickrapport(klantId, { klantcode } = {}) {
     // De lokale kopie blijft bruikbaar als Firestore niet meewerkt.
   }
   return beste
+}
+
+// Zet alle gepickte aantallen van het laatste pickrapport op 0, zodat inpakken
+// en een nieuwe pickronde opnieuw kunnen beginnen. Voorraad wordt niet aangeraakt
+// (die ging bij picken toch pas af bij de pakbon).
+export async function zetLaatstePickrapportOpNul(klantId, { klantcode, gebruiker } = {}) {
+  if (!klantId) throw new Error('Geen klant gekozen.')
+  const rapport = await laadPickrapport(klantId, { klantcode })
+  if (!rapport) throw new Error('Er is geen pickrapport voor deze klant.')
+  if (gepicktStuks(rapport) <= 0) throw new Error('Op het laatste pickrapport staat al niets meer gepickt.')
+
+  const bijgewerkt = {
+    ...rapport,
+    regels: (rapport.regels || []).map((r) => pasRapportRegel(r, { aantal: 0 })),
+    gewijzigdOp: new Date().toISOString(),
+    gecorrigeerdOp: new Date().toISOString(),
+    gecorrigeerdDoor: gebruiker || '',
+  }
+  const opgeslagen = await slaPickrapportOp(bijgewerkt)
+  schrijfPickrapportLokaal(opgeslagen)
+  wisPickvoortgangLokaal(klantId)
+  if (klantcode) wisPickvoortgangLokaal(`code:${String(klantcode).trim()}`)
+  return opgeslagen
 }

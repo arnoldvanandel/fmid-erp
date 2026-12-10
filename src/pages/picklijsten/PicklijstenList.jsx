@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PicklijstQr } from '../../components/PicklijstQrVenster'
+import { useAuth } from '../../contexts/AuthContext'
 import { useCollection } from '../../hooks/useCollection'
 import { periodeQuery, periodeTekst } from '../../lib/picklijst'
+import { gepicktStuks, zetLaatstePickrapportOpNul } from '../../lib/pickrapport'
 
 // Startscherm: vul een klant in → genereer de gecombineerde picklijst.
 function padVan(klantId, rest = '') {
@@ -63,6 +65,7 @@ function orderVan(periode) {
 }
 
 export default function PicklijstenList() {
+  const { profile } = useAuth()
   const { data: klanten, loading: loadingKlanten, error: errorKlanten } = useCollection('klanten', {
     orderByField: 'klantcode',
   })
@@ -75,6 +78,8 @@ export default function PicklijstenList() {
   const [zoek, setZoek] = useState('')
   const [gekozenId, setGekozenId] = useState('')
   const [fout, setFout] = useState(null)
+  const [melding, setMelding] = useState(null)
+  const [resetBezig, setResetBezig] = useState('')
   const [qr, setQr] = useState(null)
   // Datumreeks op leverdatum (zoals in Axapta); leeg = alle open regels.
   const [van, setVan] = useState('')
@@ -246,6 +251,20 @@ export default function PicklijstenList() {
     return set
   }, [rapporten])
 
+  // Klanten waarvan het laatste pickrapport nog gepickte stuks heeft (voor inpak / correctie).
+  const pickOpenVan = useMemo(() => {
+    const perKlant = new Map()
+    for (const r of rapporten) {
+      const id = r.klantId || r.id
+      if (!id || gepicktStuks(r) <= 0) continue
+      const bestaand = perKlant.get(id)
+      if (!bestaand || String(r.gepicktOp || '') > String(bestaand.gepicktOp || '')) {
+        perKlant.set(id, r)
+      }
+    }
+    return perKlant
+  }, [rapporten])
+
   const inpakrapportVan = useMemo(() => {
     const set = new Set()
     for (const r of inpakrapporten) {
@@ -269,16 +288,54 @@ export default function PicklijstenList() {
     if (g) openInpaklijst(g.klant.id)
   }
 
+  async function corrigeerPickOpNul(klant) {
+    if (!klant?.id || resetBezig) return
+    const rapport = pickOpenVan.get(klant.id)
+    const stuks = gepicktStuks(rapport)
+    const ok = window.confirm(
+      `Pickrapport van ${klant.klantcode || 'deze klant'} op 0 zetten?\n\n` +
+        `Nu staat er ${stuks} gepickt. Daarna is er niets meer om in te pakken tot er opnieuw gepickt wordt. ` +
+        `De voorraad wordt niet gewijzigd.`
+    )
+    if (!ok) return
+    setResetBezig(klant.id)
+    setFout(null)
+    setMelding(null)
+    try {
+      await zetLaatstePickrapportOpNul(klant.id, {
+        klantcode: klant.klantcode,
+        gebruiker: profile?.naam || profile?.email || '',
+      })
+      setMelding(`Pickrapport van ${klant.klantcode || klant.naam || 'de klant'} staat weer op 0.`)
+    } catch (err) {
+      setFout(err.message || 'Corrigeren mislukt.')
+    } finally {
+      setResetBezig('')
+    }
+  }
+
   const openRijen = useMemo(() => {
-    return Object.values(openPerKlant)
-      .map((k) => ({
-        ...k,
-        ordernummers: k.ordernummers.slice(0, 5),
-      }))
-      .sort((a, b) =>
-        String(a.klantcode).localeCompare(String(b.klantcode), 'nl', { numeric: true, sensitivity: 'base' })
-      )
-  }, [openPerKlant])
+    const rijen = Object.values(openPerKlant).map((k) => ({
+      ...k,
+      ordernummers: k.ordernummers.slice(0, 5),
+    }))
+    const gezien = new Set(rijen.map((k) => k.id))
+    for (const [id, rapport] of pickOpenVan) {
+      if (gezien.has(id)) continue
+      rijen.push({
+        id,
+        klantcode: rapport.klantcode || '',
+        naam: rapport.klantNaam || '',
+        plaats: '',
+        aantalOrders: 0,
+        ordernummers: (rapport.ordernummers || []).slice(0, 5),
+        alleenPick: true,
+      })
+    }
+    return rijen.sort((a, b) =>
+      String(a.klantcode).localeCompare(String(b.klantcode), 'nl', { numeric: true, sensitivity: 'base' })
+    )
+  }, [openPerKlant, pickOpenVan])
 
   const loading = loadingKlanten || loadingOrders
   const error = errorKlanten || errorOrders
@@ -429,6 +486,11 @@ export default function PicklijstenList() {
                 {fout || error}
               </div>
             )}
+            {melding && (
+              <div className="banner banner-info" style={{ marginBottom: 12 }}>
+                {melding}
+              </div>
+            )}
             {foutRapporten && (
               <div className="banner banner-warning" style={{ marginBottom: 12 }}>
                 Rapporten laden lukt niet. Vernieuw de pagina. {foutRapporten}
@@ -445,6 +507,16 @@ export default function PicklijstenList() {
               {klantInVeld && rapportVan.has(klantInVeld.id) && (
                 <button type="button" className="btn btn-secondary" onClick={() => openRapport(klantInVeld.id)}>
                   PDF rapport
+                </button>
+              )}
+              {klantInVeld && pickOpenVan.has(klantInVeld.id) && (
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  disabled={resetBezig === klantInVeld.id}
+                  onClick={() => corrigeerPickOpNul(klantInVeld)}
+                >
+                  {resetBezig === klantInVeld.id ? 'Bezig…' : 'Pick op 0'}
                 </button>
               )}
             </div>
@@ -481,7 +553,8 @@ export default function PicklijstenList() {
         <div className="card-pad" style={{ paddingBottom: 8 }}>
           <strong>Klanten met open orders</strong>
           <p className="hint" style={{ marginTop: 4 }}>
-            Snelkoppeling — of vul hierboven zelf een klantnummer in.
+            Snelkoppeling — of vul hierboven zelf een klantnummer in. Staat er ten onrechte iets gepickt, gebruik
+            dan <strong>Pick op 0</strong>.
           </p>
         </div>
         {loading ? (
@@ -523,6 +596,16 @@ export default function PicklijstenList() {
                         {rapportVan.has(k.id) && (
                           <button type="button" className="btn btn-secondary btn-sm" onClick={() => openRapport(k.id)}>
                             PDF rapport
+                          </button>
+                        )}
+                        {pickOpenVan.has(k.id) && (
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            disabled={resetBezig === k.id}
+                            onClick={() => corrigeerPickOpNul(k)}
+                          >
+                            {resetBezig === k.id ? 'Bezig…' : 'Pick op 0'}
                           </button>
                         )}
                         <button type="button" className="btn btn-secondary btn-sm" onMouseDown={() => toonQr(k, 'inpakken')}>
