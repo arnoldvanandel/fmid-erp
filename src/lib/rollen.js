@@ -31,6 +31,7 @@ const MAGAZIJN_SCHERMEN = [
   '/palletbonnen/:id/afdruk',
   '/voorraad',
   '/voorraad/mutaties',
+  '/voorraad/inboeken',
   '/voorraad/op-voorraad',
   '/voorraad/op-voorraad/rapport',
   '/inkooporders/ontvangst',

@@ -33,6 +33,7 @@ const navItems = [
   { to: '/palletbonnen', label: 'Palletbonnen' },
   { to: '/facturen', label: 'Facturen' },
   { to: '/voorraad', label: 'Voorraad', end: true },
+  { to: '/voorraad/inboeken', label: 'Inboeken' },
   { to: '/voorraad/mutaties', label: 'Voorraadmutaties' },
   { to: '/voorraad/op-voorraad/rapport', label: 'Op voorraad gezet' },
   { to: '/productieorders', label: 'Productieorders' },

@@ -38,6 +38,7 @@ import PalletbonnenList from './pages/palletbonnen/PalletbonnenList'
 import PalletbonInvoer from './pages/palletbonnen/PalletbonInvoer'
 import PalletbonAfdruk from './pages/palletbonnen/PalletbonAfdruk'
 import VoorraadOverzicht from './pages/voorraad/VoorraadOverzicht'
+import Inboeken from './pages/voorraad/Inboeken'
 import OpVoorraadMobiel from './pages/voorraad/OpVoorraadMobiel'
 import OpVoorraadRapport from './pages/voorraad/OpVoorraadRapport'
 import MutatiesOverzicht from './pages/voorraad/MutatiesOverzicht'
@@ -456,6 +457,14 @@ export default function App() {
                 <Layout>
                   <VoorraadOverzicht />
                 </Layout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/voorraad/inboeken"
+            element={
+              <ProtectedRoute>
+                <Inboeken />
               </ProtectedRoute>
             }
           />

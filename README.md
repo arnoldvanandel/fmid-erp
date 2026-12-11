@@ -169,6 +169,8 @@ of een deploy is doorgekomen en welke versie er precies live staat.
   een overzicht per artikel over alle locaties, "laag in voorraad"-signalering,
   mutaties boeken (in/uit/correctie) per locatie met volledige historie,
   atomisch bijgewerkt zodat gelijktijdige boekingen elkaar niet overschrijven
+- Inboeken (`/voorraad/inboeken`): eenvoudig scherm voor scanner of telefoon —
+  artikel scannen, aantal en locatie invullen, boeken
 - Documenten bij een artikel: één of meerdere PDF's koppelen (tabblad
   "Documenten"), opslag in Cloud Storage (zie stap 6b), verwijderen alleen
   door een beheerder
