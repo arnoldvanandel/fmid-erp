@@ -27,8 +27,22 @@ service cloud.firestore {
       return hasProfile() && myProfile().role in ['invoer', 'admin'];
     }
 
+    // Rol "magazijn": beperkte rechten, alleen waar hieronder isMagazijn() staat.
+    // Elke andere collectie is dicht voor het magazijn. De schermen staan in
+    // src/lib/rollen.js. Let op: regels gelden per document, niet per veld. In
+    // artikelen, klanten en orderregels kan het magazijn dus ook de velden lezen
+    // die de app niet toont (prijzen, adressen).
+    function isMagazijn() {
+      return hasProfile() && myProfile().role == 'magazijn';
+    }
+
+    // Alleen deze velden wijzigen (bij een update).
+    function wijzigtAlleen(velden) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(velden);
+    }
+
     // Elke ingelogde gebruiker heeft een profiel met naam + rol
-    // (wachtend | invoer | admin). Bij de eerste login maakt iemand zijn eigen
+    // (wachtend | magazijn | invoer | admin). Bij de eerste login maakt iemand zijn eigen
     // profiel aan, altijd als "wachtend"; een admin keurt goed door de rol te
     // wijzigen. Alleen een admin mag rollen wijzigen of andermans profiel aanpassen.
     match /users/{uid} {
@@ -46,7 +60,7 @@ service cloud.firestore {
     // Verwijderen is voorbehouden aan admins, om te voorkomen dat iemand per ongeluk
     // een order of klant volledig weggooit.
     match /klanten/{docId} {
-      allow read: if isActive();
+      allow read: if isActive() || isMagazijn();
       allow create, update: if isActive();
       allow delete: if isAdmin();
     }
@@ -58,16 +72,21 @@ service cloud.firestore {
     }
 
     match /artikelen/{docId} {
-      allow read: if isActive();
+      allow read: if isActive() || isMagazijn();
       allow create, update: if isActive();
+      // Magazijn: alleen een barcode koppelen (zie src/lib/artikelBarcodes.js).
+      allow update: if isMagazijn() && wijzigtAlleen([
+        'barcode', 'barcodeDoos', 'barcodeZak', 'barcodeCodes', 'barcodeBron',
+        'stuksPerDoos', 'stuksPerZak', 'zoek'
+      ]);
       allow delete: if isAdmin();
     }
 
     // Locaties/magazijnen: iedereen die is ingelogd mag ze aanmaken en wijzigen
     // (net als artikelen) zodat je niet voor elk nieuw magazijn een admin nodig hebt.
     match /locaties/{docId} {
-      allow read: if isActive();
-      allow create, update: if isActive();
+      allow read: if isActive() || isMagazijn();
+      allow create, update: if isActive() || isMagazijn();
       allow delete: if isAdmin();
     }
 
@@ -75,8 +94,8 @@ service cloud.firestore {
     // lib/voorraad.js) geschreven, maar de rule zelf staat gewoon elke
     // ingelogde gebruiker toe te schrijven, net als bij mutaties hieronder.
     match /voorraadstanden/{docId} {
-      allow read: if isActive();
-      allow create, update: if isActive();
+      allow read: if isActive() || isMagazijn();
+      allow create, update: if isActive() || isMagazijn();
       allow delete: if isAdmin();
     }
 
@@ -116,14 +135,14 @@ service cloud.firestore {
     }
 
     match /verkooporders/{docId} {
-      allow read: if isActive();
+      allow read: if isActive() || isMagazijn();
       allow create, update: if isActive();
       allow delete: if isAdmin();
     }
 
     // Verkooporderregels: zelfde patroon als inkooporderregels.
     match /verkooporderregels/{docId} {
-      allow read: if isActive();
+      allow read: if isActive() || isMagazijn();
       allow create, update: if isActive();
       allow delete: if isAdmin();
     }
@@ -147,8 +166,12 @@ service cloud.firestore {
     }
 
     match /inkooporders/{docId} {
-      allow read: if isActive();
+      allow read: if isActive() || isMagazijn();
       allow create, update: if isActive();
+      // Magazijn: alleen ontvangst boeken (zie boekOntvangst in src/lib/inkooporders.js).
+      allow update: if isMagazijn()
+        && wijzigtAlleen(['status', 'laatsteOntvangstOp'])
+        && request.resource.data.status in ['deels ontvangen', 'ontvangen', resource.data.status];
       allow delete: if isAdmin();
     }
 
@@ -156,8 +179,9 @@ service cloud.firestore {
     // Zelfde patroon als stuklijstregels/routeregels: platte collectie,
     // client-side gefilterd op inkooporderId.
     match /inkooporderregels/{docId} {
-      allow read: if isActive();
+      allow read: if isActive() || isMagazijn();
       allow create, update: if isActive();
+      allow update: if isMagazijn() && wijzigtAlleen(['ontvangen']);
       allow delete: if isAdmin();
     }
 
@@ -178,26 +202,26 @@ service cloud.firestore {
     // Verpakken doos (zie src/lib/verpakken.js). Voorschriften worden in de app
     // beheerd (Verpakkingsvoorschriften), één per artikel.
     match /verpakkingen/{docId} {
-      allow read: if isActive();
-      allow create, update: if isActive();
+      allow read: if isActive() || isMagazijn();
+      allow create, update: if isActive() || isMagazijn();
       allow delete: if isAdmin();
     }
 
     match /verpakkingFotos/{docId} {
-      allow read: if isActive();
-      allow create, update: if isActive();
+      allow read: if isActive() || isMagazijn();
+      allow create, update: if isActive() || isMagazijn();
       allow delete: if isAdmin();
     }
 
     match /verpaktedozen/{docId} {
-      allow read: if isActive();
-      allow create, update: if isActive();
+      allow read: if isActive() || isMagazijn();
+      allow create, update: if isActive() || isMagazijn();
       allow delete: if isAdmin();
     }
 
     match /voorraadmutaties/{docId} {
-      allow read: if isActive();
-      allow create: if isActive();
+      allow read: if isActive() || isMagazijn();
+      allow create: if isActive() || isMagazijn();
       allow update, delete: if isAdmin();
     }
 
@@ -254,57 +278,59 @@ service cloud.firestore {
     // Instellingen voor de hele app (o.a. testfase voor mail). Iedereen leest,
     // alleen een admin wijzigt.
     match /instellingen/{docId} {
-      allow read: if isActive();
+      allow read: if isActive() || (isMagazijn() && docId == 'algemeen');
       allow create, update, delete: if isAdmin();
     }
 
     // Looproute / afstandsmatrix voor picklijsten. Iedereen die mag picken
     // mag de matrix bijwerken (net als locaties).
     match /looproute/{docId} {
-      allow read: if isActive();
-      allow create, update: if isActive();
+      allow read: if isActive() || isMagazijn();
+      allow create, update: if isActive() || isMagazijn();
       allow delete: if isAdmin();
     }
 
     // Eén ontvangstrapport per inboeksessie.
     match /ontvangstrapporten/{docId} {
-      allow read: if isActive();
-      allow create, update: if isActive();
+      allow read: if isActive() || isMagazijn();
+      allow create, update: if isActive() || isMagazijn();
       allow delete: if isAdmin();
     }
 
     // Eén pickrapport per pickronde. Oudere rondes blijven staan.
     match /pickrapporten/{docId} {
-      allow read: if isActive();
-      allow create, update: if isActive();
+      allow read: if isActive() || isMagazijn();
+      allow create, update: if isActive() || isMagazijn();
       allow delete: if isAdmin();
     }
 
     // Laatste inpakrapport per klant: welke aantallen in welke doos, per order.
     match /inpakrapporten/{docId} {
-      allow read: if isActive();
-      allow create, update: if isActive();
+      allow read: if isActive() || isMagazijn();
+      allow create, update: if isActive() || isMagazijn();
       allow delete: if isAdmin();
     }
 
     // Palletbonnen (verzendformulier): per pallet wat erop staat. Blijven
     // bewaard om later terug te kunnen zien wat er op een pallet stond.
     match /palletbonnen/{docId} {
-      allow read: if isActive();
-      allow create, update: if isActive();
+      allow read: if isActive() || isMagazijn();
+      allow create, update: if isActive() || isMagazijn();
       allow delete: if isAdmin();
     }
 
     match /counters/{docId} {
       allow read: if isActive();
       allow create, update: if isActive();
+      // Magazijn: alleen de tellers van palletbonnen en verpakte dozen.
+      allow read, create, update: if isMagazijn() && docId in ['palletbonnen', 'verpaktedozen'];
       allow delete: if isAdmin();
     }
 
     // Snelkoppelingen voor PostNL-verzendlabels. Iedereen mag een tegel
     // toevoegen of het adres verbeteren; verwijderen blijft voor een admin.
     match /postnlSnelkoppelingen/{docId} {
-      allow read: if isActive();
+      allow read: if isActive() || isMagazijn();
       allow create, update: if isActive();
       allow delete: if isAdmin();
     }

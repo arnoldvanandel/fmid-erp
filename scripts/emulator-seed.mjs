@@ -5,14 +5,18 @@
 //   npm run seed:emulator    (terminal 2, eenmalig na het starten)
 //   npm run dev:emulator     -> http://localhost:5174
 //
-// Inloggen met de testgebruiker hieronder. Alles is fictief en verdwijnt
+// Inloggen met een van de testgebruikers hieronder (per rol één). Alles is fictief en verdwijnt
 // zodra de emulators stoppen.
 
 const PROJECT = 'demo-fmid-erp'
 const AUTH = 'http://127.0.0.1:9099'
 const FS = `http://127.0.0.1:8080/v1/projects/${PROJECT}/databases/(default)/documents`
 
-export const TESTGEBRUIKER = { email: 'test@fmid.test', wachtwoord: 'fmid-test-1234', naam: 'Test Gebruiker' }
+export const TESTGEBRUIKERS = [
+  { email: 'test@fmid.test', wachtwoord: 'fmid-test-1234', naam: 'Test Gebruiker', role: 'admin' },
+  { email: 'invoer@fmid.test', wachtwoord: 'fmid-test-1234', naam: 'Test Invoer', role: 'invoer' },
+  { email: 'magazijn@fmid.test', wachtwoord: 'fmid-test-1234', naam: 'Test Magazijn', role: 'magazijn' },
+]
 
 // JS-waarde -> Firestore REST-waarde.
 function waarde(v) {
@@ -35,11 +39,11 @@ async function zet(pad, data) {
   if (!res.ok) throw new Error(`${pad}: ${res.status} ${await res.text()}`)
 }
 
-async function maakGebruiker() {
+async function maakGebruiker({ email, wachtwoord }) {
   const res = await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: TESTGEBRUIKER.email, password: TESTGEBRUIKER.wachtwoord, returnSecureToken: true }),
+    body: JSON.stringify({ email, password: wachtwoord, returnSecureToken: true }),
   })
   const json = await res.json()
   if (json.localId) return json.localId
@@ -47,13 +51,14 @@ async function maakGebruiker() {
   const login = await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: TESTGEBRUIKER.email, password: TESTGEBRUIKER.wachtwoord, returnSecureToken: true }),
+    body: JSON.stringify({ email, password: wachtwoord, returnSecureToken: true }),
   })
   return (await login.json()).localId
 }
 
-const uid = await maakGebruiker()
-await zet(`users/${uid}`, { email: TESTGEBRUIKER.email, naam: TESTGEBRUIKER.naam, role: 'admin' })
+for (const g of TESTGEBRUIKERS) {
+  await zet(`users/${await maakGebruiker(g)}`, { email: g.email, naam: g.naam, role: g.role })
+}
 
 const basisKlant = {
   zoeknaam: '',
@@ -161,4 +166,30 @@ await zet('verpakkingen/TEST-001', {
   aantalPerDoos: 100, tarraDoos: 0.35, opmerkingen: 'Zakken dichtsealen',
 })
 
-console.log(`Emulator gevuld. Inloggen als ${TESTGEBRUIKER.email} (wachtwoord in scripts/emulator-seed.mjs).`)
+// Open verkooporder (picken, inpakken) en open inkooporder (goederen ontvangen).
+await zet('verkooporders/test-vo', {
+  ordernummer: '24001', orderdatum: '2026-12-01', klantId: 'test-nl', klantcode: '9001',
+  klantNaam: 'Testklant Nederland B.V.', referentie: 'TEST-REF', gewensteLeverdatum: '2026-12-18', status: 'bevestigd', datum: new Date(),
+})
+await zet('verkooporderregels/test-vo-10', {
+  verkooporderId: 'test-vo', regelnummer: 10, artikelId: 'test-1', artikelnummer: 'TEST-001',
+  artikelnaam: 'Testfitting 22 mm', eenheid: 'Stuks', aantal: 20, geleverd: 0, gefactureerd: 0, prijs: 12.5, btwPercentage: 21,
+})
+await zet('leveranciers/test-lev', { leverancierscode: '8001', naam: 'Testleverancier B.V.', plaats: 'Teststad' })
+await zet('inkooporders/test-io', {
+  ordernummer: 'IO-000001', leverancierId: 'test-lev', leverancierscode: '8001', leverancierNaam: 'Testleverancier B.V.',
+  status: 'besteld', verwachteLeverdatum: '2026-12-15', datum: new Date(),
+})
+await zet('inkooporderregels/test-io-10', {
+  inkooporderId: 'test-io', regelnummer: 10, artikelId: 'test-2', artikelnummer: 'TEST-002',
+  artikelnaam: 'Testbocht 90 graden 28 mm', eenheid: 'Stuks', aantal: 50, ontvangen: 0, prijs: 2.1,
+})
+await zet('postnlSnelkoppelingen/_meta', { soort: 'meta', gezaaid: true })
+await zet('postnlSnelkoppelingen/test-tegel', {
+  titel: 'Testtegel', naam: 'Testklant Magazijn', voornaam: '', straat: 'Magazijnweg', huisnummer: '10',
+  huisnummerToevoeging: '', postcode: '5678CD', plaats: 'Opslagdorp', land: 'NL', volgorde: 1, standaard: false,
+})
+
+console.log(
+  `Emulator gevuld. Inloggen als ${TESTGEBRUIKERS.map((g) => g.email).join(', ')} (wachtwoord in scripts/emulator-seed.mjs).`
+)

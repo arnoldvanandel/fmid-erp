@@ -139,13 +139,15 @@ function payloadVanForm(form, extra = {}) {
 }
 
 export default function PostnlLabels() {
-  const { isAdmin } = useAuth()
+  // Het magazijn maakt labels met de bestaande tegels; het beheer ervan niet.
+  const { isAdmin, isMagazijn } = useAuth()
   const { data, loading, error } = useCollection('postnlSnelkoppelingen')
   const [zaaiFout, setZaaiFout] = useState(null)
   const [tegel, setTegel] = useState(null)
   const [nieuw, setNieuw] = useState(false)
 
   useEffect(() => {
+    if (isMagazijn) return undefined
     let weg = false
     zaaiStandaardAdressen().catch((err) => {
       if (!weg) setZaaiFout(err.message)
@@ -153,7 +155,7 @@ export default function PostnlLabels() {
     return () => {
       weg = true
     }
-  }, [])
+  }, [isMagazijn])
 
   const tegels = useMemo(
     () =>
@@ -169,13 +171,15 @@ export default function PostnlLabels() {
         <div>
           <h1>PostNL-labels</h1>
           <div className="page-header-sub">
-            Kies een tegel om een verzendlabel af te drukken. Een klant of leverancier uit het bestand kun je als nieuwe
-            tegel vastzetten.
+            Kies een tegel om een verzendlabel af te drukken.
+            {!isMagazijn && ' Een klant of leverancier uit het bestand kun je als nieuwe tegel vastzetten.'}
           </div>
         </div>
-        <button className="btn btn-primary" onClick={() => setNieuw(true)}>
-          Nieuwe tegel
-        </button>
+        {!isMagazijn && (
+          <button className="btn btn-primary" onClick={() => setNieuw(true)}>
+            Nieuwe tegel
+          </button>
+        )}
       </div>
 
       {(error || zaaiFout) && (
@@ -190,7 +194,7 @@ export default function PostnlLabels() {
         </div>
       ) : tegels.length === 0 ? (
         <div className="card card-pad">
-          <p>Nog geen snelkoppelingen. Zet een klant of leverancier vast als tegel.</p>
+          <p>Nog geen snelkoppelingen.{!isMagazijn && ' Zet een klant of leverancier vast als tegel.'}</p>
         </div>
       ) : (
         <div className="postnl-tegels">
@@ -207,13 +211,13 @@ export default function PostnlLabels() {
         </div>
       )}
 
-      {tegel && <LabelVenster tegel={tegel} isAdmin={isAdmin} onClose={() => setTegel(null)} />}
+      {tegel && <LabelVenster tegel={tegel} isAdmin={isAdmin} isMagazijn={isMagazijn} onClose={() => setTegel(null)} />}
       {nieuw && <NieuweTegel onClose={() => setNieuw(false)} />}
     </div>
   )
 }
 
-function LabelVenster({ tegel, isAdmin, onClose }) {
+function LabelVenster({ tegel, isAdmin, isMagazijn, onClose }) {
   const [aantal, setAantal] = useState(1)
   const [bezig, setBezig] = useState(false)
   const [fout, setFout] = useState(null)
@@ -253,6 +257,7 @@ function LabelVenster({ tegel, isAdmin, onClose }) {
     }
     try {
       const data = await vraagPostnlLabel({
+        tegelId: tegel.id,
         adres: payloadVanForm(form),
         aantal: Math.min(20, Math.max(1, Number(aantal) || 1)),
       })
@@ -364,7 +369,7 @@ function LabelVenster({ tegel, isAdmin, onClose }) {
             Afdrukken
           </button>
         )}
-        {!wijzigen && !pdfUrl && (
+        {!isMagazijn && !wijzigen && !pdfUrl && (
           <button className="btn btn-secondary" type="button" onClick={() => setWijzigen(true)} disabled={bezig}>
             Adres wijzigen
           </button>

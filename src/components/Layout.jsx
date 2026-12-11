@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { useAuth, ROL_LABELS } from '../contexts/AuthContext'
+import { useAuth } from '../contexts/AuthContext'
 import { useInstellingen } from '../hooks/useInstellingen'
+import { magScherm, ROL_LABELS } from '../lib/rollen'
 
 const navItems = [
   // Uitklapbare groep: `groep` is de sleutel waaronder open/dicht bewaard wordt.
@@ -59,6 +60,13 @@ function padActief(pad, item) {
   return !item.end && pad.startsWith(item.to + '/')
 }
 
+// Alleen de menu-items die deze rol mag openen; lege groepen vallen weg.
+function menuVoorRol(rol) {
+  return navItems
+    .map((item) => (item.groep ? { ...item, items: item.items.filter((sub) => magScherm(rol, sub.to)) } : item))
+    .filter((item) => (item.groep ? item.items.length > 0 : magScherm(rol, item.to)))
+}
+
 function MenuLink({ item }) {
   return (
     <NavLink
@@ -112,7 +120,8 @@ export default function Layout({ children }) {
     })
   }
 
-  const actieveGroep = navItems.find((item) => item.groep && item.items.some((sub) => padActief(pathname, sub)))?.groep
+  const menu = menuVoorRol(profile?.role)
+  const actieveGroep = menu.find((item) => item.groep && item.items.some((sub) => padActief(pathname, sub)))?.groep
 
   // Kom je op een pagina uit een groep, dan klapt die groep open. Daarna kun
   // je hem gewoon weer dichtklappen.
@@ -135,7 +144,7 @@ export default function Layout({ children }) {
           <small>ERP · Machinefabriek Van Andel</small>
         </div>
         <nav className="sidebar-nav">
-          {navItems.map((item) =>
+          {menu.map((item) =>
             item.groep ? (
               <MenuGroep
                 key={item.groep}

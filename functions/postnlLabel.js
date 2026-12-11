@@ -164,10 +164,19 @@ async function voegPdfsSamen(pdfs) {
   return Buffer.from(await samen.save())
 }
 
-async function magLabelMaken(uid) {
+async function rolVan(uid) {
   const snap = await getFirestore().doc(`users/${uid}`).get()
-  const rol = snap.data()?.role
-  return rol === 'invoer' || rol === 'admin'
+  return snap.data()?.role
+}
+
+// Het magazijn mag alleen labels maken voor bestaande tegels. Het adres komt
+// dan uit Firestore en niet uit de aanvraag.
+async function adresVanTegel(tegelId) {
+  const id = String(tegelId || '')
+  if (!id || id.includes('/')) throw new HttpsError('invalid-argument', 'Kies een tegel om een label te maken.')
+  const snap = await getFirestore().collection('postnlSnelkoppelingen').doc(id).get()
+  if (!snap.exists) throw new HttpsError('not-found', 'Deze PostNL-tegel bestaat niet (meer).')
+  return snap.data()
 }
 
 export const postnlLabel = onCall(
@@ -182,13 +191,14 @@ export const postnlLabel = onCall(
     if (!request.auth) {
       throw new HttpsError('unauthenticated', 'Log in om een PostNL-label te maken.')
     }
-    if (!(await magLabelMaken(request.auth.uid))) {
+    const rol = await rolVan(request.auth.uid)
+    if (!['magazijn', 'invoer', 'admin'].includes(rol)) {
       throw new HttpsError('permission-denied', 'Geen rechten om een PostNL-label te maken.')
     }
 
     const data = request.data || {}
     const aantal = Math.min(MAX_AANTAL, Math.max(1, Math.floor(Number(data.aantal) || 1)))
-    const bron = data.adres || {}
+    const bron = rol === 'magazijn' ? await adresVanTegel(data.tegelId) : data.adres || {}
     const adres = {
       naam: tekst(bron.naam, 35),
       voornaam: tekst(bron.voornaam, 35),

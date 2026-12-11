@@ -3,11 +3,13 @@ import { doc, updateDoc } from 'firebase/firestore'
 import { useInstellingen, wijzigInstellingen } from '../../hooks/useInstellingen'
 import { useCollection } from '../../hooks/useCollection'
 import { db } from '../../firebase'
-import { useAuth, ROL_LABELS } from '../../contexts/AuthContext'
+import { useAuth } from '../../contexts/AuthContext'
 import { formatDate } from '../../lib/format'
+import { ROL_LABELS } from '../../lib/rollen'
 
 const ROL_BADGES = {
   wachtend: 'badge-warning',
+  magazijn: 'badge-neutral',
   invoer: 'badge-neutral',
   admin: 'badge-success',
 }
@@ -151,7 +153,8 @@ export default function Gebruikersbeheer() {
       <div className="banner banner-info">
         Nieuwe collega's toevoegen doe je in de Firebase Console onder Authentication → Add user. Zodra
         iemand voor het eerst inlogt, verschijnt diegene hier als "Wacht op goedkeuring" en heeft nog
-        geen toegang. Geef de rol "Invoer" of "Beheerder" om toegang te verlenen.
+        geen toegang. Geef de rol "Magazijn", "Invoer" of "Beheerder" om toegang te verlenen. Het magazijn
+        ziet alleen picken, pallets, voorraad, ontvangst, verpakken, labels en locaties, zonder prijzen.
       </div>
 
       {aantalWachtend > 0 && (

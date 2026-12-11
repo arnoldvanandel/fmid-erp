@@ -672,7 +672,7 @@ export default function OntvangstMobiel() {
     try {
       await sluitOntvangstsessie()
       setSessieId('')
-      navigate('/inkooporders')
+      navigate('/')
     } catch (err) {
       setFout(err.message)
       setBezig(false)

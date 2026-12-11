@@ -1,13 +1,15 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { haalArtikelOpNummer, useArtikelZoeken } from '../lib/artikelZoeken'
+import { useAuth } from '../contexts/AuthContext'
 import ArtikelVenster from './ArtikelVenster'
 
 // Invoerveld voor een artikelnummer met suggesties terwijl je typt. Zoekt in
 // Firestore (zie lib/artikelZoeken.js) in plaats van alle artikelen te laden.
 // `onKies` krijgt het artikel als de tekst exact een artikelnummer is, anders null.
 // Dubbelklik op het veld opent dat artikel uit het artikelbestand ("Ga naar
-// hoofdtabel" zoals in Axapta).
+// hoofdtabel" zoals in Axapta), behalve voor het magazijn.
 export default function ArtikelKiezer({ value, onChange, onKies, filter, onDoubleClick, ...inputProps }) {
+  const { isMagazijn } = useAuth()
   const lijstId = useId()
   const { artikelen } = useArtikelZoeken(value, { max: 30, filter })
   const laatsteRef = useRef(null)
@@ -48,12 +50,12 @@ export default function ArtikelKiezer({ value, onChange, onKies, filter, onDoubl
         autoComplete="off"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        title={inputProps.title ?? (value ? 'Dubbelklik om het artikel te openen' : undefined)}
+        title={inputProps.title ?? (value && !isMagazijn ? 'Dubbelklik om het artikel te openen' : undefined)}
         {...inputProps}
         onDoubleClick={(e) => {
           onDoubleClick?.(e)
           const artikel = laatsteRef.current
-          if (e.defaultPrevented || !artikel) return
+          if (e.defaultPrevented || !artikel || isMagazijn) return
           e.preventDefault()
           setHoofdtabel(artikel)
         }}

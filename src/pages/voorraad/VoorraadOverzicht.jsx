@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BRON_LABEL, bronVan, useMutaties } from '../../hooks/useMutaties'
+import { useAuth } from '../../contexts/AuthContext'
 import { useVoorraadArtikelen } from '../../hooks/useVoorraadArtikelen'
 import { telArtikelen, useArtikelZoeken } from '../../lib/artikelZoeken'
 import { formatDateTime, formatNumber } from '../../lib/format'
@@ -13,6 +14,7 @@ const TYPE_LABEL = { in: 'In', uit: 'Uit', correctie: 'Correctie' }
 const TYPE_BADGE = { in: 'badge-success', uit: 'badge-danger', correctie: 'badge-neutral' }
 
 export default function VoorraadOverzicht() {
+  const { isMagazijn } = useAuth()
   // Zonder zoekterm: alleen artikelen met voorraad of een minimumvoorraad.
   // Met zoekterm: zoeken in alle artikelen (bijv. om een eerste mutatie te boeken).
   const {
@@ -74,7 +76,7 @@ export default function VoorraadOverzicht() {
           <div className="page-header-sub">Actuele voorraadstand per locatie en mutaties</div>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-          <AxaptaSyncKnop />
+          {!isMagazijn && <AxaptaSyncKnop />}
           <Link className="btn btn-secondary" to="/voorraad/op-voorraad/rapport">
             Rapport
           </Link>
@@ -95,12 +97,14 @@ export default function VoorraadOverzicht() {
             {laagAantal}
           </div>
         </div>
-        <div className="card stat-card">
-          <div className="label">Voorraadwaarde (inkoop)</div>
-          <div className="value">
-            {voorraadWaarde.toLocaleString('nl-NL', { style: 'currency', currency: 'EUR' })}
+        {!isMagazijn && (
+          <div className="card stat-card">
+            <div className="label">Voorraadwaarde (inkoop)</div>
+            <div className="value">
+              {voorraadWaarde.toLocaleString('nl-NL', { style: 'currency', currency: 'EUR' })}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       <div className="card" style={{ marginBottom: 20 }}>

@@ -46,6 +46,7 @@ import VoorschriftToevoegen from './pages/verpakken/VoorschriftToevoegen'
 import LocatiesBeheer from './pages/locaties/LocatiesBeheer'
 import LooprouteBeheer from './pages/locaties/LooprouteBeheer'
 import Gebruikersbeheer from './pages/gebruikers/Gebruikersbeheer'
+import { startScherm } from './lib/rollen'
 
 function terugNaLogin(from) {
   const pad = `${from?.pathname || ''}${from?.search || ''}${from?.hash || ''}`
@@ -67,14 +68,26 @@ function LoginRoute() {
   return <Login />
 }
 
+// Geen dashboard meer: de startpagina is Inkooporders, voor het magazijn Picklijsten.
+function Start() {
+  const { profile } = useAuth()
+  return <Navigate to={startScherm(profile?.role)} replace />
+}
+
 export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<LoginRoute />} />
-          {/* Geen dashboard meer: de startpagina is Inkooporders. */}
-          <Route path="/" element={<Navigate to="/inkooporders" replace />} />
+          <Route
+            path="/"
+            element={
+              <ProtectedRoute>
+                <Start />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="/artikelen"
             element={

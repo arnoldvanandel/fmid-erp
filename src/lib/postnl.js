@@ -79,8 +79,9 @@ export async function zaaiStandaardAdressen() {
   return true
 }
 
-export async function vraagPostnlLabel({ adres, aantal }) {
+export async function vraagPostnlLabel({ tegelId, adres, aantal }) {
   const resultaat = await maakLabel({
+    tegelId,
     aantal,
     adres: {
       naam: adres.naam,

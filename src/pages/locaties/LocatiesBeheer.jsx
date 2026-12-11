@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { addDoc, collection, deleteDoc, doc, updateDoc } from 'firebase/firestore'
 import { db } from '../../firebase'
+import { useAuth } from '../../contexts/AuthContext'
 import { formatNumber } from '../../lib/format'
 import { haalLocatieOpCode, telLocaties, useLocatieZoeken } from '../../lib/locatieZoeken'
 import Modal from '../../components/Modal'
 
 function LocatieForm({ locatie, onDone }) {
+  const { isAdmin } = useAuth()
   const isNew = !locatie?.id
   const [code, setCode] = useState(locatie?.code || '')
   const [naam, setNaam] = useState(locatie?.naam || '')
@@ -93,8 +95,8 @@ function LocatieForm({ locatie, onDone }) {
         />
         <p className="hint">Lager = eerder in de pickroute. Optioneel verfijnd via Looproute / afstanden.</p>
       </div>
-      <div className="modal-actions" style={{ justifyContent: !isNew ? 'space-between' : 'flex-end' }}>
-        {!isNew && (
+      <div className="modal-actions" style={{ justifyContent: !isNew && isAdmin ? 'space-between' : 'flex-end' }}>
+        {!isNew && isAdmin && (
           <button type="button" className="btn btn-danger" onClick={handleDelete} disabled={saving}>
             Verwijderen
           </button>

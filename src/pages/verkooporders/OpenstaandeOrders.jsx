@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useAuth } from '../../contexts/AuthContext'
 import { useCollection } from '../../hooks/useCollection'
 import { formatDate, formatNumber } from '../../lib/format'
 import { pastBijEenVan, pastBijPatroon } from '../../lib/filterPatroon'
@@ -56,6 +57,8 @@ function vergelijkRijen(a, b, sortering) {
 }
 
 export default function OpenstaandeOrders() {
+  // Het magazijn kijkt alleen: de order zelf (met prijzen) gaat niet open.
+  const { isMagazijn } = useAuth()
   const { data: orders, loading: ladenOrders, error: foutOrders } = useCollection('verkooporders')
   const { data: regels, loading: ladenRegels, error: foutRegels } = useCollection('verkooporderregels')
   const [artikelFilter, setArtikelFilter] = useState('')
@@ -194,7 +197,11 @@ export default function OpenstaandeOrders() {
               </thead>
               <tbody>
                 {gefilterd.map((r) => (
-                  <tr key={r.id} onClick={() => setEditing(r.order)}>
+                  <tr
+                    key={r.id}
+                    style={isMagazijn ? { cursor: 'default' } : undefined}
+                    onClick={isMagazijn ? undefined : () => setEditing(r.order)}
+                  >
                     <td>{r.ordernummer}</td>
                     <td>{formatDate(r.orderdatum)}</td>
                     <td>

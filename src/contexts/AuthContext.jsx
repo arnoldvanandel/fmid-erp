@@ -6,19 +6,14 @@ import {
 } from 'firebase/auth'
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore'
 import { auth, db } from '../firebase'
+import { isActieveRol } from '../lib/rollen'
 
 const AuthContext = createContext(null)
 
-export const ROL_LABELS = {
-  wachtend: 'Wacht op goedkeuring',
-  invoer: 'Invoer',
-  admin: 'Beheerder',
-}
-
 // Elke ingelogde gebruiker krijgt bij de eerste keer inloggen automatisch een
 // profiel-document in users/{uid} met rol "wachtend". Pas als een admin de rol
-// op "invoer" of "admin" zet, krijgt iemand toegang (zie Gebruikersbeheer en
-// firestore.rules).
+// op "magazijn", "invoer" of "admin" zet, krijgt iemand toegang (zie
+// Gebruikersbeheer, lib/rollen.js en firestore.rules).
 async function ensureUserProfile(user) {
   const ref = doc(db, 'users', user.uid)
   const snap = await getDoc(ref)
@@ -88,7 +83,8 @@ export function AuthProvider({ children }) {
     loading,
     error,
     isAdmin: profile?.role === 'admin',
-    isActive: profile?.role === 'admin' || profile?.role === 'invoer',
+    isMagazijn: profile?.role === 'magazijn',
+    isActive: isActieveRol(profile?.role),
     login,
     logout,
   }

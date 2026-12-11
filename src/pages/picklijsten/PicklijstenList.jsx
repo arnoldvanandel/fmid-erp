@@ -65,7 +65,7 @@ function orderVan(periode) {
 }
 
 export default function PicklijstenList() {
-  const { profile } = useAuth()
+  const { profile, isMagazijn } = useAuth()
   const { data: klanten, loading: loadingKlanten, error: errorKlanten } = useCollection('klanten', {
     orderByField: 'klantcode',
   })
@@ -135,7 +135,7 @@ export default function PicklijstenList() {
       delen.length === 0
         ? zoekbron
         : zoekbron.filter((k) => {
-            const hay = [k.klantcode, k.naam, k.zoeknaam, k.plaats]
+            const hay = [k.klantcode, k.naam, k.zoeknaam, isMagazijn ? '' : k.plaats]
               .map((v) => String(v ?? '').toLowerCase())
               .join(' ')
             return delen.every((deel) => hay.includes(deel))
@@ -150,7 +150,7 @@ export default function PicklijstenList() {
         sensitivity: 'base',
       })
     })
-  }, [zoekbron, zoek, openPerKlant])
+  }, [zoekbron, zoek, openPerKlant, isMagazijn])
 
   const gekozen = useMemo(
     () => klanten.find((k) => k.id === gekozenId) || openPerKlant[gekozenId] || null,
@@ -373,7 +373,7 @@ export default function PicklijstenList() {
                   setZoek(e.target.value)
                   setFout(null)
                 }}
-                placeholder="Klantnummer, naam of plaats, bijv. 5013 of Bonfix…"
+                placeholder={`Klantnummer${isMagazijn ? ' of naam' : ', naam of plaats'}, bijv. 5013 of Bonfix…`}
                 autoComplete="off"
               />
             </div>
@@ -399,7 +399,7 @@ export default function PicklijstenList() {
                       onClick={() => kiesKlant(k)}
                     >
                       {k.klantcode} — {k.naam}
-                      {k.plaats ? ` (${k.plaats})` : ''}
+                      {k.plaats && !isMagazijn ? ` (${k.plaats})` : ''}
                       {openPerKlant[k.id] ? ` · ${openPerKlant[k.id].aantalOrders} open` : ''}
                     </button>
                   ))

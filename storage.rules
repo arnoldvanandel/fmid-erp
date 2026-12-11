@@ -25,6 +25,11 @@ service firebase.storage {
       return hasProfile() && myRole() in ['invoer', 'admin'];
     }
 
+    // Rol "magazijn": alleen de verpakkingsfoto's, zie firestore.rules.
+    function isMagazijn() {
+      return hasProfile() && myRole() == 'magazijn';
+    }
+
     // PDF-documenten per artikel (zie ook artikeldocumenten in firestore.rules
     // voor de metadata). Iedere goedgekeurde gebruiker mag uploaden/lezen,
     // verwijderen is voorbehouden aan admins.
@@ -53,8 +58,8 @@ service firebase.storage {
 
     // Foto van de verpakking per artikel (zie lib/verpakken.js).
     match /verpakking/{sleutel}/{fileName} {
-      allow read: if isActive();
-      allow create: if isActive()
+      allow read: if isActive() || isMagazijn();
+      allow create: if (isActive() || isMagazijn())
         && request.resource.size < 5 * 1024 * 1024
         && request.resource.contentType.matches('image/.*');
       allow delete: if isAdmin();

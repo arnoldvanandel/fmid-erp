@@ -108,16 +108,31 @@ Hoofdmagazijn) — zonder locatie kun je geen voorraadmutatie boeken.
 
 ## 8. Jezelf beheerder maken
 
-De allereerste gebruiker krijgt automatisch de rol "invoer" (net als iedereen).
-Om jezelf beheerder te maken, zodat je later andere collega's kunt promoveren via
+Een nieuwe gebruiker krijgt bij de eerste keer inloggen de rol "wachtend" en heeft
+dan nog nergens toegang toe, ook de allereerste gebruiker niet. Om jezelf beheerder te maken, zodat je later andere collega's kunt promoveren via
 het scherm "Gebruikers" in de app:
 
 1. Log één keer in met je account (zodat je profiel wordt aangemaakt).
 2. Ga in de Firebase Console naar **Firestore Database** → collectie `users` →
    jouw document (te herkennen aan je e-mailadres).
-3. Wijzig het veld `role` van `invoer` naar `admin`.
+3. Wijzig het veld `role` van `wachtend` naar `admin`.
 4. Herlaad de app — je ziet nu ook het menu-item "Gebruikers", waarmee je vanaf nu
    andere collega's kunt promoveren zonder terug te hoeven naar de Firebase Console.
+
+### Rollen
+
+| Rol | Rechten |
+| --- | --- |
+| `wachtend` | Geen. Wacht tot een beheerder een rol geeft. |
+| `magazijn` | Picken, inpakken, palletbonnen, voorraad, goederen ontvangen, openstaande orders (alleen bekijken), verpakken, labels, PostNL-labels voor bestaande tegels, locaties en looproute. Niets verwijderen, geen mail. |
+| `invoer` | Alles, behalve verwijderen, instellingen en gebruikers. |
+| `admin` | Alles. |
+
+De schermen voor het magazijn staan in `src/lib/rollen.js`; een nieuw scherm is voor
+het magazijn dicht totdat het daar in staat. De echte afscherming staat in
+`firestore.rules`, `storage.rules` en `functions/`. Firestore-regels gelden per
+document en niet per veld: prijzen en klantadressen staan voor het magazijn niet op
+het scherm, maar zijn met technische kennis nog wel op te vragen.
 
 ## 9. Live zetten (Firebase Hosting)
 
@@ -143,7 +158,7 @@ of een deploy is doorgekomen en welke versie er precies live staat.
 ## Wat zit er nu in, en wat nog niet
 
 **Gebouwd:**
-- Inloggen (meerdere gebruikers, met rol beheerder/invoer)
+- Inloggen (meerdere gebruikers, met rol beheerder/invoer/magazijn)
 - Artikelen: aanmaken, wijzigen, verwijderen (alleen beheerder), zoeken —
   bewerkscherm met tabbladen (Algemeen, Prijzen, Afmetingen, en — bij een
   bestaand artikel — Voorraad met de actuele stand per locatie en historie).
@@ -179,7 +194,8 @@ of een deploy is doorgekomen en welke versie er precies live staat.
 
 ## Datamodel (Firestore)
 
-- `users/{uid}` — `email`, `naam`, `role` (`admin` | `invoer`)
+- `users/{uid}` — `email`, `naam`, `role` (`wachtend` | `magazijn` |
+  `invoer` | `admin`)
 - `artikelen/{id}` — `artikelnummer`, `naam`, `eenheid`, `inkoopprijs`,
   `inkoopkorting` (%), `verkoopprijs`, `verkoopkorting` (%), `minVoorraad` (totaal over alle locaties samen — de
   voorraad zelf staat niet op dit document, zie hieronder). `zoeknaam` en
