@@ -1,11 +1,13 @@
 import { formatNumber, formatPrijs } from '../../lib/format'
-import { adresLabel, berekenTotalen, btwPercentage, btwVermelding } from '../../lib/verkooporders'
+import { prijsNaKorting, regelBedrag, regelKorting } from '../../lib/klantKorting'
+import { berekenTotalen, btwPercentage, btwVermelding } from '../../lib/verkooporders'
 import { BEDRIJF, datumKort, datumLang } from '../inkooporders/bedrijf'
 import Briefpapier from '../inkooporders/Briefpapier'
 import { Veld, eenheid, landNaam, landRegel, leveringTekst } from '../inkooporders/documentDelen'
 import '../inkooporders/afdruk.css'
 
 // Teksten op de documenten, in de taal van de klant (veld `taal`).
+// Orderbevestiging volgt Axapta: brutoprijs, Per, Levertijd, % en totaal ná korting.
 const T = {
   nl: {
     bevestiging: 'Orderbevestiging',
@@ -13,11 +15,14 @@ const T = {
     factuur: 'Factuur',
     tav: 't.a.v.',
     uwReferentie: 'Uw referentie',
+    ordernummerKlant: 'Ordernummer klant',
+    uwRef: 'Uw ref.',
     behandeldDoor: 'Behandeld door',
     klant: 'Klantnr.',
     ordernummer: 'Ordernummer',
-    orderdatum: 'Orderdatum',
+    orderdatum: 'Bevestigingdatum',
     leverdatum: 'Leverdatum',
+    levertijd: 'Levertijd',
     gewensteLeverdatum: 'Gewenste leverdatum',
     factuurdatum: 'Factuurdatum',
     vervaldatum: 'Vervaldatum',
@@ -29,21 +34,24 @@ const T = {
     btwNummerKlant: 'Uw BTW-nummer',
     afleveradres: 'Afleveradres',
     pos: 'Pos.',
-    artikel: 'Artikelnr.',
+    artikel: 'Artikelnummer',
     omschrijving: 'Omschrijving',
     uwArtikel: 'Uw art.nr.',
-    aantal: 'Aantal',
+    aantal: 'Hoeveelh.',
     geleverd: 'Geleverd',
     eenheid: 'Eenh.',
     prijs: 'Prijs',
-    bedrag: 'Bedrag',
+    per: 'Per',
+    kortingPct: '%',
+    bedrag: 'Totaal',
     btw: 'BTW',
     besteld: 'Besteld',
     nogTeLeveren: 'Nog te leveren',
     regels: (n) => `${n} ${n === 1 ? 'regel' : 'regels'}`,
+    subtotaal: 'Subtotaal',
     totaalExcl: 'Totaal excl. BTW',
     btwOver: (pct, grondslag) => `BTW ${pct}% over ${grondslag}`,
-    totaalIncl: 'Totaal incl. BTW',
+    totaalIncl: 'Totaal',
     opmerkingen: 'Opmerkingen',
     betalingInstructie: (dagen, nr) =>
       `Gelieve het totaalbedrag binnen ${dagen} dagen na factuurdatum over te maken onder vermelding van factuurnummer ${nr}.`,
@@ -59,11 +67,14 @@ const T = {
     factuur: 'Rechnung',
     tav: 'z. Hd.',
     uwReferentie: 'Ihre Referenz',
+    ordernummerKlant: 'Ihre Bestellnummer',
+    uwRef: 'Ihre Ref.',
     behandeldDoor: 'Bearbeitet von',
     klant: 'Kunden-Nr.',
     ordernummer: 'Auftragsnummer',
-    orderdatum: 'Auftragsdatum',
+    orderdatum: 'Bestätigungsdatum',
     leverdatum: 'Lieferdatum',
+    levertijd: 'Liefertermin',
     gewensteLeverdatum: 'Liefertermin',
     factuurdatum: 'Rechnungsdatum',
     vervaldatum: 'Fällig am',
@@ -75,18 +86,21 @@ const T = {
     btwNummerKlant: 'Ihre USt-IdNr.',
     afleveradres: 'Lieferadresse',
     pos: 'Pos.',
-    artikel: 'Artikel-Nr.',
+    artikel: 'Artikelnummer',
     omschrijving: 'Bezeichnung',
     uwArtikel: 'Ihre Art.-Nr.',
     aantal: 'Menge',
     geleverd: 'Geliefert',
     eenheid: 'Einh.',
     prijs: 'Preis',
+    per: 'Pro',
+    kortingPct: '%',
     bedrag: 'Betrag',
     btw: 'MwSt.',
     besteld: 'Bestellt',
     nogTeLeveren: 'Rückstand',
     regels: (n) => `${n} ${n === 1 ? 'Position' : 'Positionen'}`,
+    subtotaal: 'Zwischensumme',
     totaalExcl: 'Summe netto',
     btwOver: (pct, grondslag) => `MwSt. ${pct}% auf ${grondslag}`,
     totaalIncl: 'Gesamtbetrag',
@@ -104,11 +118,14 @@ const T = {
     factuur: 'Invoice',
     tav: 'Attn.',
     uwReferentie: 'Your reference',
+    ordernummerKlant: 'Your order no.',
+    uwRef: 'Your ref.',
     behandeldDoor: 'Handled by',
     klant: 'Customer no.',
     ordernummer: 'Order number',
-    orderdatum: 'Order date',
+    orderdatum: 'Confirmation date',
     leverdatum: 'Delivery date',
+    levertijd: 'Delivery',
     gewensteLeverdatum: 'Requested delivery',
     factuurdatum: 'Invoice date',
     vervaldatum: 'Due date',
@@ -127,14 +144,17 @@ const T = {
     geleverd: 'Delivered',
     eenheid: 'Unit',
     prijs: 'Price',
+    per: 'Per',
+    kortingPct: '%',
     bedrag: 'Amount',
     btw: 'VAT',
     besteld: 'Ordered',
     nogTeLeveren: 'Backorder',
     regels: (n) => `${n} ${n === 1 ? 'line' : 'lines'}`,
+    subtotaal: 'Subtotal',
     totaalExcl: 'Total excl. VAT',
     btwOver: (pct, grondslag) => `VAT ${pct}% on ${grondslag}`,
-    totaalIncl: 'Total incl. VAT',
+    totaalIncl: 'Total',
     opmerkingen: 'Remarks',
     betalingInstructie: (dagen, nr) =>
       `Please pay the total amount within ${dagen} days of the invoice date, quoting invoice number ${nr}.`,
@@ -151,6 +171,11 @@ function bedrag(value) {
 
 function aantal(value) {
   return formatNumber(value, Number.isInteger(Number(value)) ? 0 : 2)
+}
+
+function kortingTekst(pct) {
+  const n = Number(pct) || 0
+  return n ? formatNumber(n, 2) : ''
 }
 
 function Adres({ adres, tav, t, taal }) {
@@ -188,13 +213,28 @@ export default function VerkoopDocument({ soort, order, klant, regels, document:
     soort === 'pakbon' ? d?.leveradres : soort === 'factuur' ? d?.factuuradres : order?.factuuradres || order?.leveradres
   const leveradres = order?.leveradres
 
+  // Bevestiging zoals Axapta: brutoprijs, Per, %, regelbedrag ná korting.
   const prijsRegels =
-    soort === 'factuur' ? regels : regels.map((r) => ({ ...r, btwPercentage: btwPercentage(r.btwGroep, btwGroep) }))
+    soort === 'factuur'
+      ? regels
+      : regels.map((r) => {
+          const kortingPct = soort === 'bevestiging' ? regelKorting(r, klantcode) : 0
+          const bruto = Number(r.prijs) || 0
+          return {
+            ...r,
+            btwPercentage: btwPercentage(r.btwGroep, btwGroep),
+            prijsBruto: bruto,
+            kortingPct,
+            prijsPer: Number(r.prijsPer) || 1,
+            prijs: prijsNaKorting(bruto, kortingPct),
+          }
+        })
   const totalen = soort === 'factuur' ? d : berekenTotalen(prijsRegels)
   const nummer = soort === 'factuur' ? d.factuurnummer : soort === 'pakbon' ? d.pakbonnummer : order.ordernummer
   const datum = soort === 'factuur' ? d.factuurdatum : soort === 'pakbon' ? d.leverdatum : order.orderdatum
   const vermelding = soort !== 'pakbon' ? btwVermelding(btwGroep, taal) : ''
   const termijn = d?.betalingstermijn ?? order?.betalingstermijn
+  const betalingTekst = order?.betalingstermijnTekst || (termijn != null && termijn !== '' ? t.betalingTekst(termijn) : '')
 
   return (
     <Briefpapier>
@@ -204,26 +244,37 @@ export default function VerkoopDocument({ soort, order, klant, regels, document:
           <div className="doc-nummer">{nummer}</div>
           <div className="doc-datum">{datumLang(datum)}</div>
         </div>
-        <Adres adres={adres} tav={soort !== 'pakbon' ? contact : ''} t={t} taal={taal} />
+        <Adres adres={adres} tav={soort === 'factuur' ? contact : ''} t={t} taal={taal} />
       </div>
 
       <div className="doc-gegevens">
         {soort === 'bevestiging' && (
           <>
             <Veld label={t.orderdatum}>{datumLang(order.orderdatum)}</Veld>
-            <Veld label={t.klant}>{klantcode}</Veld>
-            <Veld label={t.uwReferentie}>{referentie}</Veld>
-            <Veld label={t.behandeldDoor}>{order.verkoper}</Veld>
-            <Veld label={t.valuta}>{valuta}</Veld>
-            <Veld label={t.gewensteLeverdatum}>{datumLang(order.gewensteLeverdatum)}</Veld>
+            <Veld label={t.ordernummer}>{order.ordernummer}</Veld>
+            <Veld label={t.ordernummerKlant}>{referentie}</Veld>
+            <Veld label={t.betaling}>{betalingTekst}</Veld>
+            <Veld label={t.uwRef}>{contact}</Veld>
             <Veld label={t.levering}>
               {[leveringTekst(order.leveringsvoorwaarde), order.leveringswijze].filter(Boolean).join(' · ')}
             </Veld>
-            <Veld label={t.betaling}>{termijn != null && termijn !== '' ? t.betalingTekst(termijn) : ''}</Veld>
+            <Veld label={t.valuta}>{valuta}</Veld>
+            {order.verkoper ? <Veld label={t.behandeldDoor}>{order.verkoper}</Veld> : null}
             <div className="doc-veld doc-veld-breed">
               <div className="doc-label">{t.afleveradres}</div>
               <div className="doc-waarde">
-                {leveradres ? [adresLabel(leveradres), landNaam(leveradres.land, taal)].filter(Boolean).join(', ') : '—'}
+                {leveradres ? (
+                  <>
+                    {leveradres.naam && <div>{leveradres.naam}</div>}
+                    {leveradres.straat && <div>{leveradres.straat}</div>}
+                    <div>
+                      {[leveradres.postcode, leveradres.plaats].filter(Boolean).join(' ')}
+                      {landNaam(leveradres.land, taal) ? ` · ${landNaam(leveradres.land, taal)}` : ''}
+                    </div>
+                  </>
+                ) : (
+                  '—'
+                )}
               </div>
             </div>
           </>
@@ -254,61 +305,90 @@ export default function VerkoopDocument({ soort, order, klant, regels, document:
       <table className="doc-regels">
         <thead>
           <tr>
-            <th className="doc-pos">{t.pos}</th>
-            <th>{t.artikel}</th>
-            <th>{t.omschrijving}</th>
-            <th>{t.uwArtikel}</th>
-            {soort === 'pakbon' ? (
+            {soort === 'bevestiging' ? (
               <>
-                <th className="num">{t.besteld}</th>
-                <th className="num">{t.geleverd}</th>
-                <th>{t.eenheid}</th>
-                <th className="num">{t.nogTeLeveren}</th>
-              </>
-            ) : (
-              <>
+                <th>{t.artikel}</th>
+                <th>{t.omschrijving}</th>
                 <th className="num">{t.aantal}</th>
                 <th>{t.eenheid}</th>
                 <th className="num">{t.prijs}</th>
+                <th className="num">{t.per}</th>
+                <th className="num">{t.levertijd}</th>
+                <th className="num">{t.kortingPct}</th>
                 <th className="num">{t.bedrag}</th>
-                <th className="num">{soort === 'factuur' ? t.btw : t.leverdatum}</th>
+              </>
+            ) : (
+              <>
+                <th className="doc-pos">{t.pos}</th>
+                <th>{t.artikel}</th>
+                <th>{t.omschrijving}</th>
+                <th>{t.uwArtikel}</th>
+                {soort === 'pakbon' ? (
+                  <>
+                    <th className="num">{t.besteld}</th>
+                    <th className="num">{t.geleverd}</th>
+                    <th>{t.eenheid}</th>
+                    <th className="num">{t.nogTeLeveren}</th>
+                  </>
+                ) : (
+                  <>
+                    <th className="num">{t.aantal}</th>
+                    <th>{t.eenheid}</th>
+                    <th className="num">{t.prijs}</th>
+                    <th className="num">{t.bedrag}</th>
+                    <th className="num">{t.btw}</th>
+                  </>
+                )}
               </>
             )}
           </tr>
         </thead>
         <tbody>
-          {prijsRegels.map((r, i) => (
-            <tr key={r.regelId || r.id}>
-              <td className="doc-pos">{r.regelnummer || (i + 1) * 10}</td>
-              <td className="doc-artikelnummer doc-nowrap">{r.artikelnummer}</td>
-              <td>{r.artikelnaam}</td>
-              <td className="doc-nowrap">{r.klantArtikelnummer}</td>
-              {soort === 'pakbon' ? (
-                <>
-                  <td className="num">{aantal(r.besteld)}</td>
-                  <td className="num doc-artikelnummer">{aantal(r.aantal)}</td>
-                  <td className="doc-nowrap">{eenheid(r.eenheid, taal)}</td>
-                  <td className="num">{r.nogTeLeveren ? aantal(r.nogTeLeveren) : ''}</td>
-                </>
-              ) : (
-                <>
-                  <td className="num">{aantal(r.aantal)}</td>
-                  <td className="doc-nowrap">{eenheid(r.eenheid, taal)}</td>
-                  <td className="num">{formatPrijs(r.prijs)}</td>
-                  <td className="num">{bedrag((Number(r.aantal) || 0) * (Number(r.prijs) || 0))}</td>
-                  <td className="num">{soort === 'factuur' ? `${r.btwPercentage}%` : datumKort(r.leverdatum)}</td>
-                </>
-              )}
-            </tr>
-          ))}
+          {prijsRegels.map((r, i) =>
+            soort === 'bevestiging' ? (
+              <tr key={r.regelId || r.id}>
+                <td className="doc-artikelnummer doc-nowrap">{r.artikelnummer}</td>
+                <td>{r.artikelnaam}</td>
+                <td className="num">{aantal(r.aantal)}</td>
+                <td className="doc-nowrap">{eenheid(r.eenheid, taal)}</td>
+                <td className="num">{formatPrijs(r.prijsBruto)}</td>
+                <td className="num">{aantal(r.prijsPer)}</td>
+                <td className="num">{datumKort(r.leverdatum)}</td>
+                <td className="num">{kortingTekst(r.kortingPct)}</td>
+                <td className="num">{bedrag(regelBedrag(r.aantal, r.prijsBruto, r.kortingPct))}</td>
+              </tr>
+            ) : (
+              <tr key={r.regelId || r.id}>
+                <td className="doc-pos">{r.regelnummer || (i + 1) * 10}</td>
+                <td className="doc-artikelnummer doc-nowrap">{r.artikelnummer}</td>
+                <td>{r.artikelnaam}</td>
+                <td className="doc-nowrap">{r.klantArtikelnummer}</td>
+                {soort === 'pakbon' ? (
+                  <>
+                    <td className="num">{aantal(r.besteld)}</td>
+                    <td className="num doc-artikelnummer">{aantal(r.aantal)}</td>
+                    <td className="doc-nowrap">{eenheid(r.eenheid, taal)}</td>
+                    <td className="num">{r.nogTeLeveren ? aantal(r.nogTeLeveren) : ''}</td>
+                  </>
+                ) : (
+                  <>
+                    <td className="num">{aantal(r.aantal)}</td>
+                    <td className="doc-nowrap">{eenheid(r.eenheid, taal)}</td>
+                    <td className="num">{formatPrijs(r.prijs)}</td>
+                    <td className="num">{bedrag((Number(r.aantal) || 0) * (Number(r.prijs) || 0))}</td>
+                    <td className="num">{`${r.btwPercentage}%`}</td>
+                  </>
+                )}
+              </tr>
+            )
+          )}
         </tbody>
         <tfoot>
           <tr>
-            <td></td>
-            <td colSpan={3} className="doc-klein">
+            <td colSpan={soort === 'bevestiging' ? 2 : 4} className="doc-klein">
               {t.regels(prijsRegels.length)}
             </td>
-            <td colSpan={soort === 'pakbon' ? 4 : 5}></td>
+            <td colSpan={soort === 'bevestiging' ? 7 : soort === 'pakbon' ? 4 : 5}></td>
           </tr>
         </tfoot>
       </table>
@@ -316,7 +396,7 @@ export default function VerkoopDocument({ soort, order, klant, regels, document:
       {soort !== 'pakbon' && (
         <div className="doc-totalen">
           <div>
-            <span>{t.totaalExcl}</span>
+            <span>{soort === 'bevestiging' ? t.subtotaal : t.totaalExcl}</span>
             <span>
               {valuta} {bedrag(totalen.netto)}
             </span>

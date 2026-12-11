@@ -27,6 +27,7 @@ import MailVenster, { MailStatus } from '../../components/MailVenster'
 import { GetalCel, gridToets } from '../../components/RegelGrid'
 import PakbonVenster from './PakbonVenster'
 import FactuurVenster from './FactuurVenster'
+import VoorraadcontroleVenster from './VoorraadcontroleVenster'
 
 // Zelfde opzet als InkooporderForm: kopgegevens bovenaan, daaronder de
 // orderregels als bewerkbare tabel zoals in Axapta. Vanuit de order maak je de
@@ -154,6 +155,16 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
   }
 
   // ---------------------------------------------------------------- mailen
+
+  // Vóór de orderbevestiging eerst de voorraad van de regels laten zien.
+  function openVoorraadcontrole() {
+    setError(null)
+    if (regelsVoorOrder.length === 0) {
+      setError('De order heeft nog geen regels.')
+      return
+    }
+    setVenster('voorraadcontrole')
+  }
 
   async function openMail(soort, documentId) {
     setError(null)
@@ -393,15 +404,10 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8, marginBottom: 18 }}>
-        <a
-          className="btn btn-secondary btn-sm"
-          href={`/verkooporders/${order.id}/afdruk`}
-          target="_blank"
-          rel="noreferrer"
-        >
+        <button type="button" className="btn btn-secondary btn-sm" onClick={openVoorraadcontrole}>
           Orderbevestiging (PDF)
-        </a>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => openMail('bevestiging')}>
+        </button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={openVoorraadcontrole}>
           Bevestiging mailen
         </button>
         <a
@@ -754,6 +760,27 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
           artikelId={venster.artikel.artikelId}
           artikelnummer={venster.artikel.artikelnummer}
           onClose={() => setVenster(null)}
+        />
+      )}
+
+      {venster === 'voorraadcontrole' && (
+        <VoorraadcontroleVenster
+          order={order}
+          klant={klant}
+          regels={regelsVoorOrder}
+          onPdf={async () => {
+            const tab = window.open('', '_blank')
+            try {
+              if (kopGewijzigd) await slaKopOp()
+              if (tab) tab.location.href = `/verkooporders/${order.id}/afdruk`
+              setVenster(null)
+            } catch (err) {
+              tab?.close()
+              setError(err.message)
+            }
+          }}
+          onMailen={() => openMail('bevestiging')}
+          onAnnuleren={() => setVenster(null)}
         />
       )}
 

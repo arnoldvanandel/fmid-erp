@@ -10,6 +10,7 @@ import {
   serverTimestamp,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore'
 import { db } from '../firebase'
 import { voorraadstandId } from './voorraad'
@@ -277,6 +278,50 @@ export async function voegVerkooporderRegelToe({
 
 export async function wijzigVerkooporderRegel(regelId, updates) {
   await updateDoc(doc(db, 'verkooporderregels', regelId), updates)
+}
+
+// Splitst een regel in twee leveringen: de regel houdt `eersteAantal` en zijn
+// leverdatum, een nieuwe regel direct eronder krijgt het restant op
+// `leverdatumRest`. Al geleverd of gefactureerd blijft op de oorspronkelijke regel.
+export async function splitsVerkooporderRegel(regel, { eersteAantal, leverdatumRest }, alleRegels = []) {
+  const totaal = Number(regel.aantal) || 0
+  const eerste = Number(eersteAantal)
+  // Bij Axapta-regels telt alleen geleverd: oudere syncs zetten "gefactureerd"
+  // ten onrechte op het hele aantal. In FMID kan vooraf gefactureerd zijn.
+  const geleverd = Number(regel.geleverd) || 0
+  const vast = regel.bron === 'axapta' ? geleverd : Math.max(geleverd, Number(regel.gefactureerd) || 0)
+  if (!Number.isFinite(eerste) || eerste <= 0 || eerste >= totaal) {
+    throw new Error(`Vul een aantal in tussen 0 en ${totaal} voor de eerste levering.`)
+  }
+  if (eerste < vast) throw new Error(`Er is al ${vast} geleverd of gefactureerd; de eerste levering moet minstens ${vast} zijn.`)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(leverdatumRest || ''))) throw new Error('Vul een leverdatum in voor het restant.')
+
+  const nr = Number(regel.regelnummer) || 0
+  const volgende = alleRegels
+    .map((r) => Number(r.regelnummer) || 0)
+    .filter((n) => n > nr)
+    .sort((a, b) => a - b)[0]
+  const nieuwNummer = volgende ? Math.round(((nr + volgende) / 2) * 1000) / 1000 : nr + 10
+
+  const { id, ...rest } = regel
+  const batch = writeBatch(db)
+  const gefactureerd = Number(regel.gefactureerd) || 0
+  const maxGefactureerd = regel.bron === 'axapta' ? geleverd : eerste
+  batch.update(doc(db, 'verkooporderregels', id), {
+    aantal: eerste,
+    ...(gefactureerd > maxGefactureerd ? { gefactureerd: maxGefactureerd } : {}),
+  })
+  batch.set(doc(collection(db, 'verkooporderregels')), {
+    ...rest,
+    regelnummer: nieuwNummer,
+    aantal: Math.round((totaal - eerste) * 10000) / 10000,
+    leverdatum: leverdatumRest,
+    geleverd: 0,
+    gefactureerd: 0,
+    bron: 'fmid',
+    gesplitstVan: id,
+  })
+  await batch.commit()
 }
 
 export async function verwijderVerkooporderRegel(regel) {

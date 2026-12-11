@@ -3,7 +3,8 @@
 // geen Firestore, geen mailbox, dus los te testen.
 
 // Vaste klantkorting in procenten, per klantcode. Axapta geeft de ERP alleen de
-// brutoprijs door; deze klanten bestellen tegen hun nettoprijs.
+// brutoprijs door; deze klanten bestellen tegen hun nettoprijs. Houd gelijk aan
+// src/lib/klantKorting.js (orderbevestiging).
 const KLANTKORTING = {
   5013: 70, // Bonfix
   5083: 65, // InstallatieBalie
@@ -82,6 +83,17 @@ function stuksprijs(regel) {
   return getal(regel.prijs) / (getal(regel.prijsPer) || 1)
 }
 
+// Korting op één orderregel. LINEPERCENT uit Axapta heeft voorrang; anders de
+// vaste klantkorting, behalve op BON-artikelen (die vallen erbuiten).
+function regelKorting(orderregel, klantcode) {
+  if (orderregel && Object.prototype.hasOwnProperty.call(orderregel, 'korting')) {
+    const n = Number(orderregel.korting)
+    return Number.isFinite(n) ? n : 0
+  }
+  if (tekst(orderregel?.artikelnummer).toUpperCase().startsWith('BON')) return 0
+  return KLANTKORTING[klantcode] || KLANTKORTING[Number(klantcode)] || 0
+}
+
 // Met of zonder klantkorting: niet elk artikel valt onder de korting.
 function prijsKlopt(regel, orderregel, korting) {
   if (!heeftPrijs(regel)) return false
@@ -92,7 +104,6 @@ function prijsKlopt(regel, orderregel, korting) {
 // Verschillen tussen de regels op de bestelling en die van de verkooporder.
 export function vergelijkRegels(regels, orderregels, order) {
   const verschillen = []
-  const korting = KLANTKORTING[order.klantcode] || 0
   const geleverd = ['geleverd', 'gefactureerd'].includes(order.status)
 
   // Per artikel van ons alle bijbehorende bestelregels, zodat een bestelling
@@ -110,7 +121,9 @@ export function vergelijkRegels(regels, orderregels, order) {
       // Dikwandige ringen eindigen bij ons op "+", wat klanten vaak weglaten. Het
       // artikel zonder plus bestaat ook, dus alleen als de prijs erbij past.
       orderregels.find(
-        (r) => zelfdeArtikel(tekst(r.artikelnummer).replace(/\+$/, ''), regel.artikelnummerLeverancier) && prijsKlopt(regel, r, korting)
+        (r) =>
+          zelfdeArtikel(tekst(r.artikelnummer).replace(/\+$/, ''), regel.artikelnummerLeverancier) &&
+          prijsKlopt(regel, r, regelKorting(r, order.klantcode))
       )
     if (!gevonden) {
       verschillen.push(`${regelNaam(regel)}: ${aantalNl(regel.aantal)} besteld, maar niet gevonden in de order`)
@@ -129,7 +142,8 @@ export function vergelijkRegels(regels, orderregels, order) {
     }
 
     for (const regel of besteld) {
-      if (!heeftPrijs(regel) || ingevoerd.some((r) => prijsKlopt(regel, r, korting))) continue
+      const korting = regelKorting(ingevoerd[0], order.klantcode)
+      if (!heeftPrijs(regel) || ingevoerd.some((r) => prijsKlopt(regel, r, regelKorting(r, order.klantcode)))) continue
       verschillen.push(
         `${artikelnummer}: prijs op bestelling ${prijsNl(stuksprijs(regel))}, ` +
           `in de order ${prijsNl(getal(ingevoerd[0].prijs) * (1 - korting / 100))}` +

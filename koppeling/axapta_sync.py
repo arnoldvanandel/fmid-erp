@@ -58,8 +58,8 @@ ORDER_VELDEN = (
 )
 REGEL_VELDEN = (
     'verkooporderId', 'regelnummer', 'artikelId', 'artikelnummer', 'artikelnaam',
-    'eenheid', 'btwGroep', 'aantal', 'prijs', 'leverdatum', 'geleverd',
-    'gefactureerd', 'bron',
+    'eenheid', 'btwGroep', 'aantal', 'prijs', 'prijsPer', 'korting', 'leverdatum',
+    'geleverd', 'gefactureerd', 'bron',
 )
 
 
@@ -621,6 +621,7 @@ def lees_orders(conn, kolommen, filter_sql, params):
           {sql_waarde('l', regel, ('REMAINSALESFINANCIAL',), 'teFactureren')},
           {sql_waarde('l', regel, ('SALESPRICE',), 'prijs')},
           {sql_waarde('l', regel, ('PRICEUNIT',), 'prijsPer')},
+          {sql_waarde('l', regel, ('LINEPERCENT',), 'korting')},
           {sql_tekst('l', regel, ('SALESUNIT',), 'eenheid')},
           {sql_waarde('l', regel, ('SHIPPINGDATEREQUESTED', 'RECEIPTDATEREQUESTED', 'CONFIRMEDDLV'), 'regelleverdatum')}
         FROM SALESLINE l
@@ -1131,7 +1132,11 @@ def order_payload(kop, regels, klant):
 def regel_payload(order_id, rij, artikel):
     per = getal(rij['prijsPer']) or 1.0
     besteld = getal(rij['besteld'])
-    return {
+    # LINEPERCENT is de regelkorting op de Axapta-bevestiging (kolom %). Prijs
+    # wordt per stuk opgeslagen; prijsPer blijft 1 zodat de bevestiging hetzelfde
+    # toont als Axapta bij PRICEUNIT 1. Geen LINEPERCENT in Axapta: veld weglaten,
+    # dan valt de bevestiging terug op de vaste klantkorting.
+    payload = {
         'verkooporderId': order_id,
         'regelnummer': getal(rij['regelnummer']),
         'artikelId': artikel['id'] if artikel else '',
@@ -1141,12 +1146,20 @@ def regel_payload(order_id, rij, artikel):
         'btwGroep': (artikel.get('btwGroep') if artikel else '') or 'Hoog',
         'aantal': besteld,
         'prijs': round(getal(rij['prijs']) / per, 4),
+        'prijsPer': 1,
         'leverdatum': datumtekst(rij['regelleverdatum']) or datumtekst(rij['leverdatum']),
         'klantArtikelnummer': '',
         'geleverd': round(max(0.0, besteld - getal(rij['teLeveren'])), 4),
-        'gefactureerd': round(max(0.0, besteld - getal(rij['teFactureren'])), 4),
+        # REMAINSALESFINANCIAL is geleverd maar nog niet gefactureerd, dus
+        # gefactureerd = geleverd - dat restant.
+        'gefactureerd': round(
+            max(0.0, besteld - getal(rij['teLeveren']) - getal(rij['teFactureren'])), 4
+        ),
         'bron': 'axapta',
     }
+    if rij.get('korting') is not None:
+        payload['korting'] = getal(rij['korting'])
+    return payload
 
 
 def order_doc_id(nummer):

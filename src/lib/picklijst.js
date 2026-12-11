@@ -6,7 +6,7 @@ import { groepeerPickstappen } from './pickVerpakking'
 import { laadVerkooporderVoorAfdruk } from './verkooporders'
 
 // Firestore staat max. 30 waarden per 'in'-query toe.
-async function haalOpIn(collectie, veld, waarden) {
+export async function haalOpIn(collectie, veld, waarden) {
   const uniek = [...new Set(waarden.filter(Boolean))]
   const docs = []
   for (let i = 0; i < uniek.length; i += 30) {
