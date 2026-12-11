@@ -143,15 +143,22 @@ export default function PicklijstMobiel() {
   const stapSleutel = stap?.sleutel
   useEffect(() => {
     if (!stap) return
-    setGepickt((h) => (h[stap.sleutel] ? h : { ...h, [stap.sleutel]: standaardPickInvoer(stap) }))
+    // Alleen voorstel tonen in het scherm; pas bij Bevestig/Overslaan/Niets gepickt
+    // vastleggen. Anders belanden voorgestelde aantallen via Volgende in het rapport.
     scanVraag.current += 1
     setScan(null)
-    // Alleen bij een ander artikel. Voorraad op 0 houdt de ingevulde aantallen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stapSleutel])
 
   function invoerVanStap(huidige, bron = gepickt) {
     return bron[huidige.sleutel] || standaardPickInvoer(huidige)
+  }
+
+  function bevestigHuidigeEnVerder() {
+    if (!stap) return
+    const bevestigd = { ...gepickt, [stap.sleutel]: invoerVanStap(stap) }
+    setGepickt(bevestigd)
+    gaNaar(index + 1, true, bevestigd)
   }
 
   function bewaarRapport(bevestigd = gepickt) {
@@ -409,7 +416,7 @@ export default function PicklijstMobiel() {
             <button type="button" className="btn btn-secondary pick-mobiel-overslaan" onClick={overslaan}>
               Overslaan
             </button>
-            <button type="button" className="btn btn-primary pick-mobiel-gepikt" onClick={() => gaNaar(index + 1, true)}>
+            <button type="button" className="btn btn-primary pick-mobiel-gepikt" onClick={bevestigHuidigeEnVerder}>
               {gepaktNu === 0 ? 'Niets gepickt' : `Bevestig ${aantal(gepaktNu)}`}
             </button>
           </div>

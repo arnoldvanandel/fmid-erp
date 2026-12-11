@@ -487,7 +487,10 @@ export function picksUitStappen(stappen, bevestigd) {
   const tekorten = []
 
   for (const stap of stappen || []) {
-    const invoer = bevestigd?.[stap.sleutel] || standaardPickInvoer(stap)
+    // Alleen wat echt is bevestigd of overgeslagen. Nooit de voorgestelde
+    // aantallen automatisch als "gepickt" wegschrijven (anders komen niet-
+    // bevestigde regels toch op de inpaklijst).
+    const invoer = bevestigd?.[stap.sleutel] || leegPickInvoer(stap)
     const rest = (stap.vraag || []).map((v) => ({ ...v, rest: rond3(v.aantal) }))
 
     for (const loc of [...anboLocaties(stap), ...bonfixLocaties(stap)]) {
