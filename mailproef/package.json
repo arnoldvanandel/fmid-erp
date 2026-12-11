@@ -1,0 +1,14 @@
+{
+  "name": "fmid-erp-mailproef",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lijst": "node lees.mjs lijst",
+    "opslaan": "node lees.mjs opslaan"
+  },
+  "dependencies": {
+    "imapflow": "^2.12.2",
+    "mailparser": "^3.15.4",
+    "pdfjs-dist": "^6.5.438"
+  }
+}

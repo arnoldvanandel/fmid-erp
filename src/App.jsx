@@ -20,6 +20,7 @@ import VerkoopordersList from './pages/verkooporders/VerkoopordersList'
 import AanbiedingenList from './pages/calculaties/AanbiedingenList'
 import AanbiedingAfdruk from './pages/calculaties/AanbiedingAfdruk'
 import OpenstaandeOrders from './pages/verkooporders/OpenstaandeOrders'
+import Verkoopmail from './pages/verkooporders/Verkoopmail'
 import FacturenList from './pages/verkooporders/FacturenList'
 import VerkoopAfdruk from './pages/verkooporders/VerkoopAfdruk'
 import PicklijstAfdruk from './pages/verkooporders/PicklijstAfdruk'
@@ -242,6 +243,16 @@ export default function App() {
               <ProtectedRoute>
                 <Layout>
                   <OpenstaandeOrders />
+                </Layout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/verkoopmail"
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <Verkoopmail />
                 </Layout>
               </ProtectedRoute>
             }

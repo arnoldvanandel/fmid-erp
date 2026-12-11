@@ -238,6 +238,19 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Scan van de verkoopmail (functions/verkoopmail.js). De Cloud Function
+    // schrijft; in de app kun je een mail alleen op Afgehandeld zetten.
+    match /verkoopmails/{docId} {
+      allow read: if isActive();
+      allow update: if isActive()
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['afgehandeld', 'afgehandeldDoor', 'afgehandeldOp']);
+      allow delete: if isAdmin();
+    }
+    match /verkoopmailScan/{docId} {
+      allow read: if isActive();
+    }
+
     // Instellingen voor de hele app (o.a. testfase voor mail). Iedereen leest,
     // alleen een admin wijzigt.
     match /instellingen/{docId} {

@@ -26,3 +26,7 @@ koppeling/gereedschap-staat.json.tmp
 
 # Python-cache van de koppelingsscripts
 __pycache__/
+
+# Mailproef: opgeslagen bestellingen van klanten niet committen
+mailproef/bestellingen/
+mailproef/scan/

@@ -19,6 +19,8 @@ wachtwoordkluis:
 
 - `SMTP_PASSWORD`: wachtwoord van de mailbox voor `verstuurMail`. Staat in Google Secret Manager.
 - `POSTNL_APIKEY`: API-sleutel van PostNL voor `postnlLabel`.
+- `VERKOOPMAIL_WACHTWOORD`: wachtwoord van verkoop@fmid.nl voor `scanVerkoopmail`. Pas nodig als de scan in de cloud draait; nu doet een pc dat (`mailproef/scan.mjs`, wachtwoord in `mailproef/.env`).
+- `ANTHROPIC_API_KEY`: API-sleutel van Claude voor `scanVerkoopmail`. Ook pas nodig in de cloud.
 - `firebase-sleutel.json`: serviceaccountsleutel op de Raspberry Pi (`/home/pi/koppeling/`).
   Is hij weg, maak dan een nieuwe aan via Firebase-console > Projectinstellingen > Serviceaccounts.
 - `.env` op de Pi: SQL-login voor Axapta (`AX_SQL_GEBRUIKER`, `AX_SQL_WACHTWOORD`).
@@ -106,6 +108,12 @@ Als het project zelf weg is of niet meer te gebruiken:
    ```
    ```bash
    npx firebase functions:secrets:set POSTNL_APIKEY
+   ```
+   ```bash
+   npx firebase functions:secrets:set VERKOOPMAIL_WACHTWOORD
+   ```
+   ```bash
+   npx firebase functions:secrets:set ANTHROPIC_API_KEY
    ```
    Daarna alles deployen:
    ```bash

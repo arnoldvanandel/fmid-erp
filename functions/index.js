@@ -30,8 +30,9 @@ function escapeHtml(tekst) {
 // had gekregen. Zo kan er tijdens het testen nooit per ongeluk iets naar een
 // klant of leverancier.
 // Uitzondering: deze soorten mail (veld `soort` in het mail-document) gaan ook
-// tijdens de testfase direct naar de echte ontvangers.
-const BUITEN_TESTFASE = ['inkooporder', 'stickers', 'aanbieding']
+// tijdens de testfase direct naar de echte ontvangers. Het rapport van de
+// verkoopmail is intern en gaat nooit naar een klant.
+const BUITEN_TESTFASE = ['inkooporder', 'stickers', 'aanbieding', 'verkoopmail']
 
 function parseEmailLijst(waarde) {
   return String(waarde || '')

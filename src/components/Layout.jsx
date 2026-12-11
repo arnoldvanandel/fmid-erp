@@ -25,6 +25,7 @@ const navItems = [
   { to: '/aanbiedingen', label: 'Aanbiedingen' },
   { to: '/verkooporders', label: 'Verkooporders', end: true },
   { to: '/verkooporders/openstaand', label: 'Openstaande orders' },
+  { to: '/verkoopmail', label: 'Verkoopmail' },
   { to: '/picklijsten', label: 'Picklijsten', end: true },
   { to: '/picklijsten/rapporten', label: 'Pickrapporten' },
   { to: '/palletbonnen', label: 'Palletbonnen' },
@@ -160,7 +161,7 @@ export default function Layout({ children }) {
         </nav>
         <div className="sidebar-footer">
           {testfase && (
-            <div className="sidebar-testfase" title="Mail gaat alleen naar de testadressen, behalve inkooporders, stickerbestellingen en aanbiedingen">
+            <div className="sidebar-testfase" title="Mail gaat alleen naar de testadressen, behalve inkooporders, stickerbestellingen, aanbiedingen en het verkoopmailrapport">
               Testfase · mail alleen naar {testEmail}
             </div>
           )}
