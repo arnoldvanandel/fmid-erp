@@ -265,3 +265,22 @@ Gebruik (vanuit de hoofdmap van de repo):
 python koppeling/leverancier_overzetten.py 70123 --proef   # alleen tonen
 python koppeling/leverancier_overzetten.py 70123           # overzetten
 ```
+
+## Artikel overzetten (op een Windows-pc)
+
+`artikel_overzetten.py` zet één artikel uit Axapta over naar FMID ERP, op
+dezelfde manier en met dezelfde eenmalige voorbereiding als de leverancier
+hierboven. Het leest `INVENTTABLE`, `INVENTTABLEMODULE` (inkoop-, verkoop- en
+kostprijs) en `INVENTITEMBARCODE`. Bestaat het artikelnummer al in FMID, dan
+worden alleen de Axapta-velden bijgewerkt; klantkoppeling, labels, staffels,
+minimumvoorraad en afmetingen blijven staan. Een prijs, gewicht of levertijd
+die in Axapta leeg is, overschrijft een waarde in FMID niet.
+
+```
+python koppeling/artikel_overzetten.py DUT102515 --proef   # alleen tonen
+python koppeling/artikel_overzetten.py DUT102515           # overzetten
+```
+
+Of dubbelklik op `artikel_overzetten.bat`: die toont eerst de proef en vraagt
+dan of het artikel overgezet moet worden. Voorraad en tekeningen komen daarna
+via de gewone sync (uiterlijk na de nachtrun met `--volledig`).
