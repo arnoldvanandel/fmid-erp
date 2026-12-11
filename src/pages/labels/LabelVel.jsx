@@ -526,7 +526,11 @@ function Zeh({ label }) {
   ]
   return (
     <>
-      <div className="kader-abs" style={{ left: mm(x[2]), top: mm(y[2]), width: mm(x[5] - x[2]), height: mm(y[4] - y[2]) }} />
+      {/* Kader loopt door tot net voor de tekening, zodat "SCHRAUB 15" erin past. */}
+      <div
+        className="kader-abs"
+        style={{ left: mm(x[2]), top: mm(y[2]), width: mm(tekeningX - 1.5 - x[2]), height: mm(y[4] - y[2]) }}
+      />
       <Vlak x={x[2]} y={y[2]} w={tekeningX - x[2]} h={y[3] - y[2]} size={18} vet>
         SCHRAUB 15
       </Vlak>
