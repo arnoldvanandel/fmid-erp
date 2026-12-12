@@ -39,6 +39,7 @@ const MAGAZIJN_SCHERMEN = [
   '/montage',
   '/montage/sessies',
   '/montage/materiaal',
+  '/montage/handleiding',
   '/verpakken',
   '/verpakken/weegschaal',
   '/verpakken/voorschriften',

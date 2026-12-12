@@ -45,6 +45,7 @@ import VerpakkenDoos from './pages/verpakken/VerpakkenDoos'
 import WeegschaalTest from './pages/verpakken/WeegschaalTest'
 import Montage from './pages/montage/Montage'
 import Inpaksessies from './pages/montage/Inpaksessies'
+import HandleidingAvres from './pages/montage/HandleidingAvres'
 import Verpakkingsmateriaal from './pages/montage/Verpakkingsmateriaal'
 import Voorschriften from './pages/verpakken/Voorschriften'
 import VoorschriftToevoegen from './pages/verpakken/VoorschriftToevoegen'
@@ -521,6 +522,16 @@ export default function App() {
               <ProtectedRoute>
                 <Layout>
                   <Inpaksessies />
+                </Layout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/montage/handleiding"
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <HandleidingAvres />
                 </Layout>
               </ProtectedRoute>
             }

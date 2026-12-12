@@ -1,0 +1,94 @@
+.avres-handleiding { max-width: 960px; }
+
+.avres-intro p { margin: 0 0 14px; line-height: 1.45; }
+.avres-inhoud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.avres-inhoud a {
+  font-size: 14px;
+  color: var(--color-primary);
+  text-decoration: none;
+}
+.avres-inhoud a:hover { text-decoration: underline; }
+
+.avres-stap { margin-top: 16px; }
+.avres-stap-kop {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.avres-stap-kop h2 { margin: 0; font-size: 22px; color: var(--color-primary); }
+.avres-stap-nr {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--color-primary);
+  color: var(--color-surface);
+  font-weight: 700;
+}
+.avres-stap-inhoud {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(220px, 0.9fr);
+  gap: 16px;
+  align-items: start;
+}
+.avres-stap-inhoud.zonder-foto { grid-template-columns: 1fr; }
+.avres-stap-tekst ul { margin: 0; padding-left: 1.2em; }
+.avres-stap-tekst li { margin-bottom: 8px; line-height: 1.45; }
+.avres-stap-foto {
+  margin: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--color-surface);
+}
+.avres-stap-foto img {
+  display: block;
+  width: 100%;
+  height: auto;
+  vertical-align: middle;
+}
+
+.avres-goed { color: var(--color-success); }
+.avres-fout { color: var(--color-danger); }
+
+.avres-sticker-voorbeelden {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.avres-sticker-voorbeelden figure {
+  margin: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #fff;
+}
+.avres-sticker-voorbeelden img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.avres-sticker-voorbeelden figcaption {
+  padding: 8px 10px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.avres-tips { margin-top: 16px; }
+.avres-tips h2 { margin: 0 0 10px; font-size: 20px; color: var(--color-primary); }
+.avres-tips ul { margin: 0 0 16px; padding-left: 1.2em; }
+.avres-tips li { margin-bottom: 8px; line-height: 1.45; }
+.avres-links { display: flex; flex-wrap: wrap; gap: 8px; }
+
+@media (max-width: 800px) {
+  .avres-stap-inhoud { grid-template-columns: 1fr; }
+  .avres-sticker-voorbeelden { grid-template-columns: 1fr; }
+}

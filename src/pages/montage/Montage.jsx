@@ -516,6 +516,9 @@ export default function Montage() {
           <div className="page-header-sub">Zakjes vullen op gewicht en de volle doos controleren</div>
         </div>
         <div className="montage-schaal">
+          <Link to="/montage/handleiding" className="btn btn-ghost btn-sm">
+            Handleiding
+          </Link>
           <Link to="/montage/sessies" className="btn btn-ghost btn-sm">
             Montage sessies
           </Link>

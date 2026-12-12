@@ -43,6 +43,7 @@ const navItems = [
       { to: '/montage', label: 'Montage', end: true },
       { to: '/montage/sessies', label: 'Montage sessies' },
       { to: '/montage/materiaal', label: 'Verpakkingsmateriaal' },
+      { to: '/montage/handleiding', label: 'Handleiding' },
       { to: '/verpakken/weegschaal', label: 'Weegschaal test', end: true },
     ],
   },
