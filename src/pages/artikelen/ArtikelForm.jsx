@@ -62,6 +62,7 @@ export default function ArtikelForm({ artikel, onDone }) {
   const openInkoop = useOpenInkoopVoorArtikel(artikel?.id)
   const openVerkoop = useOpenVerkoopVoorArtikel(artikel?.id)
   const aantalOpen = openInkoop.regels.length + openVerkoop.regels.length
+  const { data: kortingsgroepen } = useCollection('kortingsgroepen')
   const [form, setForm] = useState({
     artikelnummer: artikel?.artikelnummer || '',
     naam: artikel?.naam || '',
@@ -124,6 +125,15 @@ export default function ArtikelForm({ artikel, onDone }) {
   useEffect(() => {
     if (!TABS.some((t) => t.id === activeTab)) setActiveTab('algemeen')
   }, [TABS, activeTab])
+
+  // Artikel-kortingsgroepen uit Axapta; een groep die het artikel al heeft maar
+  // niet (meer) in de lijst staat, blijft kiesbaar.
+  const artikelKortingsgroepen = useMemo(() => {
+    const lijst = kortingsgroepen.filter((g) => g.soort === 'artikel' && g.code)
+    const huidig = artikel?.regelkortingGroep
+    if (huidig && !lijst.some((g) => g.code === huidig)) lijst.push({ code: huidig, naam: '' })
+    return lijst.sort((a, b) => a.code.localeCompare(b.code, 'nl', { numeric: true }))
+  }, [kortingsgroepen, artikel?.regelkortingGroep])
 
   function set(field, value) {
     setForm((f) => ({ ...f, [field]: value }))
@@ -495,12 +505,18 @@ export default function ArtikelForm({ artikel, onDone }) {
             </div>
             <div className="price-row">
               <label>Regelkortingsgroep</label>
-              <input
-                type="text"
+              <select
                 value={form.regelkortingGroep}
                 onChange={(e) => set('regelkortingGroep', e.target.value)}
-                title="Kortingsgroep uit Axapta voor de handelsovereenkomsten (artikelcode Groep)"
-              />
+                title="Kortingsgroep voor de handelsovereenkomsten (artikelcode Groep)"
+              >
+                <option value="">Geen</option>
+                {artikelKortingsgroepen.map((g) => (
+                  <option key={g.code} value={g.code}>
+                    {g.naam && g.naam !== g.code ? `${g.code} — ${g.naam}` : g.code}
+                  </option>
+                ))}
+              </select>
             </div>
             <div className="price-row">
               <label>Prijshoeveelheid</label>
