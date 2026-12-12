@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore'
 import { db } from '../firebase'
 import { voorraadstandId } from './voorraad'
+import { prijsNaKorting, regelBedrag, vulRegelkortingen } from './regelkortingen'
 
 // Verkooporders, opgezet zoals de inkooporders (lib/inkooporders.js):
 //   verkooporders       kop van de order (VO-000001)
@@ -147,12 +148,13 @@ export function btwVermelding(btwGroepKlant, taal = 'nl') {
   return teksten[btwGroepKlant]?.[taal] || teksten[btwGroepKlant]?.nl || ''
 }
 
-// Netto, BTW per tarief en totaal over een lijst regels { aantal, prijs, btwPercentage }.
+// Netto, BTW per tarief en totaal over een lijst regels { aantal, prijs, korting, btwPercentage }.
+// `korting` is de regelkorting in procenten op de prijs.
 export function berekenTotalen(regels) {
   const perTarief = {}
   let netto = 0
   for (const r of regels) {
-    const bedrag = Math.round((Number(r.aantal) || 0) * (Number(r.prijs) || 0) * 100) / 100
+    const bedrag = regelBedrag(r.aantal, r.prijs, r.korting)
     netto += bedrag
     const pct = Number(r.btwPercentage) || 0
     perTarief[pct] = (perTarief[pct] || 0) + bedrag
@@ -249,6 +251,7 @@ export async function voegVerkooporderRegelToe({
   leverdatum = '',
   klantArtikelnummer = '',
   hoogsteRegelnummer = 0,
+  korting = 0,
 }) {
   if (!artikel?.id) throw new Error('Kies een artikel.')
   if (artikel.geblokkeerd || artikel.verkoopGeblokkeerd) {
@@ -269,6 +272,7 @@ export async function voegVerkooporderRegelToe({
     btwGroep: artikel.btwGroep || 'Hoog',
     aantal: n,
     prijs: p,
+    korting: Number(korting) || 0,
     leverdatum: leverdatum || verkooporder.gewensteLeverdatum || '',
     klantArtikelnummer: (klantArtikelnummer || '').trim(),
     geleverd: 0,
@@ -347,11 +351,12 @@ export async function laadVerkooporderVoorAfdruk(verkooporderId) {
     order.klantId ? getDoc(doc(db, 'klanten', order.klantId)) : null,
     laadRegels(verkooporderId),
   ])
+  const klant = klantSnap?.exists() ? { id: klantSnap.id, ...klantSnap.data() } : null
   return {
     soort: 'bevestiging',
     order,
-    klant: klantSnap?.exists() ? { id: klantSnap.id, ...klantSnap.data() } : null,
-    regels,
+    klant,
+    regels: await vulRegelkortingen({ order, klant, regels }),
   }
 }
 
@@ -543,8 +548,9 @@ export async function maakPakbon({ verkooporderId, leveringen, leverdatum, gebru
 // ---------------------------------------------------------------------------
 
 // Maakt een factuur voor de opgegeven aantallen ({ regelId: aantal }), met de
-// prijzen van de orderregels en de BTW volgens de BTW-groep van de klant.
-export async function maakFactuur({ verkooporderId, aantallen, factuurdatum, gebruiker }) {
+// prijzen van de orderregels na regelkorting en de BTW volgens de BTW-groep van
+// de klant. `kortingen` ({ regelId: % }) geldt voor regels zonder eigen korting.
+export async function maakFactuur({ verkooporderId, aantallen, factuurdatum, gebruiker, kortingen = {} }) {
   const regelIds = Object.keys(aantallen).filter((id) => Number(aantallen[id]) > 0)
   if (regelIds.length === 0) throw new Error('Vul bij minimaal één regel een aantal in.')
   const datum = factuurdatum || vandaag()
@@ -564,6 +570,7 @@ export async function maakFactuur({ verkooporderId, aantallen, factuurdatum, geb
       if (!s.exists()) throw new Error('Een orderregel bestaat niet meer; vernieuw de order.')
       const r = s.data()
       const n = Number(aantallen[s.id])
+      const korting = typeof r.korting === 'number' ? r.korting : Number(kortingen[s.id]) || 0
       bijgewerkt[s.id] = (Number(r.gefactureerd) || 0) + n
       factuurRegels.push({
         regelId: s.id,
@@ -573,8 +580,8 @@ export async function maakFactuur({ verkooporderId, aantallen, factuurdatum, geb
         klantArtikelnummer: r.klantArtikelnummer || '',
         eenheid: r.eenheid,
         aantal: n,
-        prijs: Number(r.prijs) || 0,
-        bedrag: Math.round(n * (Number(r.prijs) || 0) * 100) / 100,
+        prijs: prijsNaKorting(r.prijs, korting),
+        bedrag: regelBedrag(n, r.prijs, korting),
         btwPercentage: btwPercentage(r.btwGroep, order.btwGroep),
       })
     }

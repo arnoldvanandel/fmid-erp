@@ -1,5 +1,5 @@
 import { formatNumber, formatPrijs } from '../../lib/format'
-import { prijsNaKorting, regelBedrag, regelKorting } from '../../lib/klantKorting'
+import { regelBedrag } from '../../lib/regelkortingen'
 import { berekenTotalen, btwPercentage, btwVermelding } from '../../lib/verkooporders'
 import { BEDRIJF, datumKort, datumLang } from '../inkooporders/bedrijf'
 import Briefpapier from '../inkooporders/Briefpapier'
@@ -218,7 +218,7 @@ export default function VerkoopDocument({ soort, order, klant, regels, document:
     soort === 'factuur'
       ? regels
       : regels.map((r) => {
-          const kortingPct = soort === 'bevestiging' ? regelKorting(r, klantcode) : 0
+          const kortingPct = soort === 'bevestiging' ? Number(r.korting) || 0 : 0
           const bruto = Number(r.prijs) || 0
           return {
             ...r,
@@ -226,7 +226,7 @@ export default function VerkoopDocument({ soort, order, klant, regels, document:
             prijsBruto: bruto,
             kortingPct,
             prijsPer: Number(r.prijsPer) || 1,
-            prijs: prijsNaKorting(bruto, kortingPct),
+            korting: kortingPct,
           }
         })
   const totalen = soort === 'factuur' ? d : berekenTotalen(prijsRegels)

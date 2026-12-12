@@ -22,6 +22,7 @@ const navItems = [
   { to: '/gereedschappen', label: 'Gereedschappen' },
   { to: '/labels', label: 'Labels' },
   { to: '/klanten', label: 'Klanten' },
+  { to: '/handelsovereenkomsten', label: 'Handelsovereenkomsten' },
   { to: '/postnl', label: 'PostNL-labels' },
   { to: '/aanbiedingen', label: 'Aanbiedingen' },
   { to: '/verkooporders', label: 'Verkooporders', end: true },

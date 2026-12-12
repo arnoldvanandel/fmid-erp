@@ -65,6 +65,20 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Handelsovereenkomsten: regelkorting verkoop en de kortingsgroepen
+    // (src/lib/regelkortingen.js). De Axapta-sync schrijft met de servicesleutel.
+    match /regelkortingen/{docId} {
+      allow read: if isActive();
+      allow create, update: if isActive();
+      allow delete: if isAdmin();
+    }
+
+    match /kortingsgroepen/{docId} {
+      allow read: if isActive();
+      allow create, update: if isActive();
+      allow delete: if isAdmin();
+    }
+
     match /leveranciers/{docId} {
       allow read: if isActive();
       allow create, update: if isActive();

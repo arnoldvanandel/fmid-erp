@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { formatCurrency, formatNumber } from '../../lib/format'
 import { berekenTotalen, btwPercentage, btwVermelding, maakFactuur } from '../../lib/verkooporders'
+import { prijsNaKorting } from '../../lib/regelkortingen'
 import { BEDRIJF } from '../inkooporders/bedrijf'
 import Modal from '../../components/Modal'
 import { GetalCel } from '../../components/RegelGrid'
 
 // Factuur maken: per regel hoeveel er nu gefactureerd wordt. Standaard wat al
 // geleverd maar nog niet gefactureerd is; je kunt ook vooraf factureren.
-export default function FactuurVenster({ order, regels, gebruiker, onKlaar }) {
+export default function FactuurVenster({ order, regels, kortingVan = (r) => Number(r.korting) || 0, gebruiker, onKlaar }) {
   const open = regels.filter((r) => (Number(r.gefactureerd) || 0) < Number(r.aantal))
   const [aantallen, setAantallen] = useState(() =>
     Object.fromEntries(
@@ -22,6 +23,7 @@ export default function FactuurVenster({ order, regels, gebruiker, onKlaar }) {
     open.map((r) => ({
       aantal: Number(aantallen[r.id]) || 0,
       prijs: r.prijs,
+      korting: kortingVan(r),
       btwPercentage: btwPercentage(r.btwGroep, order.btwGroep),
     }))
   )
@@ -47,7 +49,8 @@ export default function FactuurVenster({ order, regels, gebruiker, onKlaar }) {
     }
     setBezig(true)
     try {
-      const factuur = await maakFactuur({ verkooporderId: order.id, aantallen, factuurdatum, gebruiker })
+      const kortingen = Object.fromEntries(open.map((r) => [r.id, kortingVan(r)]))
+      const factuur = await maakFactuur({ verkooporderId: order.id, aantallen, factuurdatum, gebruiker, kortingen })
       onKlaar(factuur)
     } catch (err) {
       setFout(err.message)
@@ -90,7 +93,7 @@ export default function FactuurVenster({ order, regels, gebruiker, onKlaar }) {
               <th className="num">Geleverd</th>
               <th className="num">Gefactureerd</th>
               <th className="num">Nu factureren</th>
-              <th className="num">Prijs</th>
+              <th className="num">Prijs na korting</th>
               <th className="num">BTW</th>
             </tr>
           </thead>
@@ -112,7 +115,7 @@ export default function FactuurVenster({ order, regels, gebruiker, onKlaar }) {
                     onCommit={(v) => setAantallen((a) => ({ ...a, [r.id]: v === '' ? 0 : v }))}
                   />
                 </td>
-                <td className="num alleen-lezen">{formatNumber(r.prijs, 2)}</td>
+                <td className="num alleen-lezen">{formatNumber(prijsNaKorting(r.prijs, kortingVan(r)), 2)}</td>
                 <td className="num alleen-lezen">{btwPercentage(r.btwGroep, order.btwGroep)}%</td>
               </tr>
             ))}

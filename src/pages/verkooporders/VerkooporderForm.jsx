@@ -20,6 +20,7 @@ import {
   wijzigVerkooporder,
   wijzigVerkooporderRegel,
 } from '../../lib/verkooporders'
+import { laadRegelkortingen, regelBedrag, vulRegelkortingen, zoekRegelkorting } from '../../lib/regelkortingen'
 import { documentTitel, mailVerkoopDocument } from '../../lib/verkoopMail'
 import ArtikelKiezer from '../../components/ArtikelKiezer'
 import ArtikelVenster from '../../components/ArtikelVenster'
@@ -85,8 +86,39 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
     [regels]
   )
   const hoogsteRegelnummer = regelsVoorOrder.reduce((max, r) => Math.max(max, Number(r.regelnummer) || 0), 0)
+
+  // Regelkorting uit de handelsovereenkomsten: voor nieuwe regels, en voor
+  // regels die (nog) geen eigen korting hebben.
+  const [regelkortingen, setRegelkortingen] = useState([])
+  useEffect(() => {
+    laadRegelkortingen().then(setRegelkortingen, () => setRegelkortingen([]))
+  }, [])
+  const [berekendeKorting, setBerekendeKorting] = useState({})
+  const zonderKorting = regelsVoorOrder
+    .filter((r) => typeof r.korting !== 'number')
+    .map((r) => `${r.id}:${r.aantal}`)
+    .join(',')
+  useEffect(() => {
+    if (!zonderKorting) return
+    let actief = true
+    vulRegelkortingen({ order, klant, regels: regelsVoorOrder }).then((lijst) => {
+      if (actief) setBerekendeKorting(Object.fromEntries(lijst.map((r) => [r.id, r.korting])))
+    })
+    return () => {
+      actief = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zonderKorting, klant, order.orderdatum, order.valuta])
+  function kortingVan(r) {
+    return typeof r.korting === 'number' ? r.korting : Number(berekendeKorting[r.id]) || 0
+  }
+
   const totalen = berekenTotalen(
-    regelsVoorOrder.map((r) => ({ ...r, btwPercentage: btwPercentage(r.btwGroep, order.btwGroep) }))
+    regelsVoorOrder.map((r) => ({
+      ...r,
+      korting: kortingVan(r),
+      btwPercentage: btwPercentage(r.btwGroep, order.btwGroep),
+    }))
   )
   const teLeveren = regelsVoorOrder.some((r) => (Number(r.geleverd) || 0) < Number(r.aantal))
   const teFactureren = regelsVoorOrder.some((r) => (Number(r.gefactureerd) || 0) < Number(r.aantal))
@@ -205,7 +237,15 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
   const [regelError, setRegelError] = useState(null)
   const [geselecteerdeRegel, setGeselecteerdeRegel] = useState(null)
 
-  const LEGE_REGEL = { artikelnummer: '', artikel: null, aantal: '', prijs: '', leverdatum: '', klantArtikelnummer: '' }
+  const LEGE_REGEL = {
+    artikelnummer: '',
+    artikel: null,
+    aantal: '',
+    prijs: '',
+    korting: '',
+    leverdatum: '',
+    klantArtikelnummer: '',
+  }
   const [nieuweRegel, setNieuweRegelState] = useState(LEGE_REGEL)
   // Ook in een ref, zodat Enter direct na het verlaten van een cel de laatste invoer meeneemt.
   const nieuweRegelRef = useRef(LEGE_REGEL)
@@ -215,8 +255,19 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
   }
   const nieuwArtikel = nieuweRegel.artikel
 
+  function kortingVoorNieuweRegel(artikel, aantal) {
+    if (!artikel) return ''
+    return zoekRegelkorting(regelkortingen, {
+      klant: klant || { klantcode: order.klantcode },
+      artikel,
+      aantal: Number(aantal) || 1,
+      datum: kop.orderdatum,
+      valuta: order.valuta,
+    }).percentage
+  }
+
   function kiesArtikel(artikel) {
-    const updates = { artikel }
+    const updates = { artikel, korting: kortingVoorNieuweRegel(artikel, nieuweRegelRef.current.aantal) }
     if (artikel) updates.prijs = verkoopprijsPerStuk(artikel)
     setNieuweRegel(updates)
   }
@@ -244,6 +295,7 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
         artikel,
         aantal: r.aantal,
         prijs: r.prijs === '' ? 0 : r.prijs,
+        korting: r.korting === '' ? 0 : r.korting,
         leverdatum: r.leverdatum,
         klantArtikelnummer: r.klantArtikelnummer,
         hoogsteRegelnummer,
@@ -278,7 +330,11 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
         return
       }
     }
-    if (veld === 'prijs' && (Number(regel.gefactureerd) || 0) > 0) {
+    if (veld === 'korting' && !(Number(value) >= 0 && Number(value) <= 100)) {
+      setRegelError('Korting moet tussen 0 en 100% liggen.')
+      return
+    }
+    if ((veld === 'prijs' || veld === 'korting') && (Number(regel.gefactureerd) || 0) > 0) {
       setRegelError('Let op: deze regel is al (deels) gefactureerd; de nieuwe prijs geldt alleen voor wat nog gefactureerd wordt.')
     }
     try {
@@ -482,6 +538,7 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
               <th className="num">Hoeveelheid</th>
               <th>Eenheid</th>
               <th className="num">Prijs per stuk</th>
+              <th className="num">Korting %</th>
               <th className="num">Nettobedrag</th>
               <th>Artikelnaam</th>
               <th>Leveringsdatum</th>
@@ -493,7 +550,7 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
           <tbody>
             {loadingRegels ? (
               <tr>
-                <td colSpan={11} className="regel-grid-leeg">
+                <td colSpan={12} className="regel-grid-leeg">
                   Laden…
                 </td>
               </tr>
@@ -533,9 +590,19 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
                       onCommit={(v) => handleRegelVeldChange(r, 'prijs', v)}
                     />
                   </td>
-                  <td className="num alleen-lezen">
-                    {formatNumber((Number(r.aantal) || 0) * (Number(r.prijs) || 0), 2)}
+                  <td
+                    className="num"
+                    title={typeof r.korting === 'number' ? '' : 'Uit de handelsovereenkomsten (regelkorting verkoop)'}
+                  >
+                    <GetalCel
+                      rij={i}
+                      kolom="korting"
+                      value={kortingVan(r)}
+                      decimalen={2}
+                      onCommit={(v) => handleRegelVeldChange(r, 'korting', v)}
+                    />
                   </td>
+                  <td className="num alleen-lezen">{formatNumber(regelBedrag(r.aantal, r.prijs, kortingVan(r)), 2)}</td>
                   <td
                     className="alleen-lezen naar-hoofdtabel"
                     title="Dubbelklik om het artikel te openen"
@@ -595,7 +662,9 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
                   kolom="aantal"
                   value={nieuweRegel.aantal}
                   decimalen={2}
-                  onCommit={(v) => setNieuweRegel({ aantal: v })}
+                  onCommit={(v) =>
+                    setNieuweRegel({ aantal: v, korting: kortingVoorNieuweRegel(nieuweRegelRef.current.artikel, v) })
+                  }
                 />
               </td>
               <td className="alleen-lezen">{nieuwArtikel?.eenheid || ''}</td>
@@ -609,9 +678,18 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
                   onCommit={(v) => setNieuweRegel({ prijs: v })}
                 />
               </td>
+              <td className="num">
+                <GetalCel
+                  rij={regelsVoorOrder.length}
+                  kolom="korting"
+                  value={nieuweRegel.korting}
+                  decimalen={2}
+                  onCommit={(v) => setNieuweRegel({ korting: v })}
+                />
+              </td>
               <td className="num alleen-lezen">
                 {nieuweRegel.aantal !== '' && nieuweRegel.prijs !== ''
-                  ? formatNumber(Number(nieuweRegel.aantal) * Number(nieuweRegel.prijs), 2)
+                  ? formatNumber(regelBedrag(nieuweRegel.aantal, nieuweRegel.prijs, nieuweRegel.korting), 2)
                   : ''}
               </td>
               <td className="alleen-lezen">{nieuwArtikel?.naam || ''}</td>
@@ -639,7 +717,7 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
           <tfoot>
             <tr>
               <td className="regel-grid-selector"></td>
-              <td colSpan={4}>
+              <td colSpan={5}>
                 {formatNumber(regelsVoorOrder.length)} {regelsVoorOrder.length === 1 ? 'regel' : 'regels'}
               </td>
               <td className="num">{formatNumber(totalen.netto, 2)}</td>
@@ -745,6 +823,7 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
         <FactuurVenster
           order={order}
           regels={regelsVoorOrder}
+          kortingVan={kortingVan}
           gebruiker={gebruiker}
           onKlaar={(factuur) => {
             setVenster(null)

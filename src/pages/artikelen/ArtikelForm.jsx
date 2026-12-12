@@ -80,6 +80,7 @@ export default function ArtikelForm({ artikel, onDone }) {
     verkoopprijsHoeveelheid: artikel?.verkoopprijsHoeveelheid ?? 1,
     verkoopprijsDatum: artikel?.verkoopprijsDatum || '',
     verkoopkorting: artikel?.verkoopkorting ?? 0,
+    regelkortingGroep: artikel?.regelkortingGroep || '',
     minVoorraad: artikel?.minVoorraad ?? 0,
     artikeltype: artikel?.artikeltype || 'Artikel',
     btwGroep: artikel?.btwGroep || 'Hoog',
@@ -166,6 +167,7 @@ export default function ArtikelForm({ artikel, onDone }) {
       verkoopprijsHoeveelheid: Number(form.verkoopprijsHoeveelheid) || 1,
       verkoopprijsDatum: form.verkoopprijsDatum || '',
       verkoopkorting: Number(form.verkoopkorting) || 0,
+      regelkortingGroep: form.regelkortingGroep.trim(),
       minVoorraad: Number(form.minVoorraad) || 0,
       artikeltype: form.artikeltype,
       btwGroep: form.btwGroep,
@@ -488,6 +490,15 @@ export default function ArtikelForm({ artikel, onDone }) {
                 max="100"
                 value={form.verkoopkorting}
                 onChange={(e) => set('verkoopkorting', e.target.value)}
+              />
+            </div>
+            <div className="price-row">
+              <label>Regelkortingsgroep</label>
+              <input
+                type="text"
+                value={form.regelkortingGroep}
+                onChange={(e) => set('regelkortingGroep', e.target.value)}
+                title="Kortingsgroep uit Axapta voor de handelsovereenkomsten (artikelcode Groep)"
               />
             </div>
             <div className="price-row">

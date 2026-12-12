@@ -464,6 +464,170 @@ def schrijf_tekeningen(db, tekeningen, artikelen):
     }
 
 
+CODE_TABEL_GROEP_ALLE = {0: 'tabel', 1: 'groep', 2: 'alle'}
+REGELKORTING_VELDEN = (
+    'soort', 'rekeningcode', 'rekening', 'artikelcode', 'artikel', 'valuta', 'vanafAantal',
+    'vanaf', 'tot', 'percentage1', 'percentage2', 'volgendeZoeken', 'eenheid', 'bron',
+)
+KORTINGSGROEP_VELDEN = ('soort', 'code', 'naam', 'bron')
+
+
+def veilig_id(waarde):
+    # Een document-ID mag geen '/' bevatten.
+    return tekst(waarde).replace('/', '_') or '_'
+
+
+def lees_regelkortingen(conn, bedrijf):
+    """Handelsovereenkomsten → Regelkorting verkoop: PRICEDISCTABLE met RELATION 5
+    (LineDiscSales). ACCOUNTCODE en ITEMCODE: 0 = Tabel, 1 = Groep, 2 = Alle.
+    Geeft None als de tabel er niet is.
+    """
+    kolommen = tabelkolommen(conn, 'PRICEDISCTABLE')
+    if 'RELATION' not in kolommen:
+        print('PRICEDISCTABLE niet gevonden: regelkortingen overgeslagen.')
+        return None
+    cursor = conn.cursor()
+    cursor.execute(
+        f"""
+        SELECT
+          p.RECID AS recid,
+          p.ACCOUNTCODE AS rekeningcode,
+          LTRIM(RTRIM(p.ACCOUNTRELATION)) AS rekening,
+          p.ITEMCODE AS artikelcode,
+          LTRIM(RTRIM(p.ITEMRELATION)) AS artikel,
+          {sql_tekst('p', kolommen, ('CURRENCY',), 'valuta')},
+          {sql_waarde('p', kolommen, ('QUANTITYAMOUNT',), 'vanafAantal')},
+          {sql_waarde('p', kolommen, ('FROMDATE',), 'vanaf')},
+          {sql_waarde('p', kolommen, ('TODATE',), 'tot')},
+          {sql_waarde('p', kolommen, ('PERCENT1',), 'percentage1')},
+          {sql_waarde('p', kolommen, ('PERCENT2',), 'percentage2')},
+          {sql_waarde('p', kolommen, ('SEARCHAGAIN',), 'volgendeZoeken')},
+          {sql_tekst('p', kolommen, ('UNITID',), 'eenheid')}
+        FROM PRICEDISCTABLE p
+        WHERE LTRIM(RTRIM(p.DATAAREAID)) = ?
+          AND p.RELATION = 5
+        """,
+        (bedrijf,),
+    )
+    kortingen = {}
+    for rij in rijen(cursor):
+        rekeningcode = CODE_TABEL_GROEP_ALLE.get(geheel(rij['rekeningcode'], -1))
+        artikelcode = CODE_TABEL_GROEP_ALLE.get(geheel(rij['artikelcode'], -1))
+        if not rekeningcode or not artikelcode:
+            continue
+        kortingen[f"ax__{geheel(rij['recid'], 0)}"] = {
+            'soort': 'verkoop',
+            'rekeningcode': rekeningcode,
+            'rekening': '' if rekeningcode == 'alle' else tekst(rij['rekening']),
+            'artikelcode': artikelcode,
+            'artikel': '' if artikelcode == 'alle' else tekst(rij['artikel']),
+            'valuta': tekst(rij['valuta']).upper(),
+            'vanafAantal': getal(rij['vanafAantal']),
+            'vanaf': datumtekst(rij['vanaf']),
+            'tot': datumtekst(rij['tot']),
+            'percentage1': getal(rij['percentage1']),
+            'percentage2': getal(rij['percentage2']),
+            'volgendeZoeken': bool(geheel(rij['volgendeZoeken'], 0)),
+            'eenheid': tekst(rij['eenheid']),
+            'bron': 'axapta',
+        }
+    return kortingen
+
+
+def lees_kortingsgroepen(conn, bedrijf):
+    """Regelkortingsgroepen (PRICEDISCGROUP, TYPE 1). MODULE 1 = klant, 0 = artikel."""
+    if 'GROUPID' not in tabelkolommen(conn, 'PRICEDISCGROUP'):
+        return None
+    cursor = conn.cursor()
+    cursor.execute(
+        """
+        SELECT MODULE AS module, LTRIM(RTRIM(GROUPID)) AS code, LTRIM(RTRIM(NAME)) AS naam
+        FROM PRICEDISCGROUP
+        WHERE LTRIM(RTRIM(DATAAREAID)) = ?
+          AND TYPE = 1
+          AND MODULE IN (0, 1)
+        """,
+        (bedrijf,),
+    )
+    groepen = {}
+    for rij in rijen(cursor):
+        code = tekst(rij['code'])
+        if not code:
+            continue
+        soort = 'klant' if geheel(rij['module'], 0) == 1 else 'artikel'
+        groepen[f'{soort}__{veilig_id(code)}'] = {
+            'soort': soort, 'code': code, 'naam': tekst(rij['naam']), 'bron': 'axapta',
+        }
+    return groepen
+
+
+def lees_regelkortingsgroepen(conn, bedrijf):
+    """Regelkortingsgroep per klant (CUSTTABLE.LINEDISC) en per artikel
+    (INVENTTABLEMODULE.LINEDISC van de verkoopmodule, MODULETYPE 2)."""
+    cursor = conn.cursor()
+    klanten = {}
+    if 'LINEDISC' in tabelkolommen(conn, 'CUSTTABLE'):
+        cursor.execute(
+            """
+            SELECT LTRIM(RTRIM(ACCOUNTNUM)) AS code, LTRIM(RTRIM(LINEDISC)) AS groep
+            FROM CUSTTABLE
+            WHERE LTRIM(RTRIM(DATAAREAID)) = ?
+            """,
+            (bedrijf,),
+        )
+        klanten = {tekst(r['code']).upper(): tekst(r['groep']) for r in rijen(cursor) if tekst(r['code'])}
+    artikelen = {}
+    if 'LINEDISC' in tabelkolommen(conn, 'INVENTTABLEMODULE'):
+        cursor.execute(
+            """
+            SELECT LTRIM(RTRIM(ITEMID)) AS code, LTRIM(RTRIM(LINEDISC)) AS groep
+            FROM INVENTTABLEMODULE
+            WHERE LTRIM(RTRIM(DATAAREAID)) = ?
+              AND MODULETYPE = 2
+            """,
+            (bedrijf,),
+        )
+        artikelen = {tekst(r['code']).upper(): tekst(r['groep']) for r in rijen(cursor) if tekst(r['code'])}
+    return klanten, artikelen
+
+
+def schrijf_spiegel(db, collectie, docs, velden, spiegel, volledig=False):
+    """Schrijft documenten uit Axapta die gewijzigd zijn (hash in `spiegel`) en
+    verwijdert de Axapta-documenten die er niet meer zijn. Eigen documenten
+    uit FMID staan niet in de spiegel en blijven dus staan."""
+    batches = Batches(db)
+    bijgewerkt = 0
+    verwijderd = 0
+    for doc_id, data in docs.items():
+        hash_ = vingerafdruk(data, velden)
+        if not volledig and spiegel.get(doc_id) == hash_:
+            continue
+        batches.set(collectie, doc_id, data)
+        spiegel[doc_id] = hash_
+        bijgewerkt += 1
+    for doc_id in [d for d in spiegel if d not in docs]:
+        batches.delete(collectie, doc_id)
+        del spiegel[doc_id]
+        verwijderd += 1
+    batches.klaar()
+    return {'aantal': len(docs), 'bijgewerkt': bijgewerkt, 'verwijderd': verwijderd}
+
+
+def schrijf_groep_veld(db, collectie, index, groepen):
+    """Zet `regelkortingGroep` op klant of artikel als die afwijkt van Axapta."""
+    batches = Batches(db)
+    bijgewerkt = 0
+    for sleutel, groep in groepen.items():
+        item = index.get(sleutel)
+        if not item or tekst(item.get('regelkortingGroep')) == groep:
+            continue
+        batches.set(collectie, item['id'], {'regelkortingGroep': groep})
+        item['regelkortingGroep'] = groep
+        bijgewerkt += 1
+    batches.klaar()
+    return bijgewerkt
+
+
 def lees_voorraad(conn, bedrijf):
     """Fysieke voorraad per artikel en locatie.
 
@@ -882,11 +1046,12 @@ def alleen(data, velden):
 ARTIKEL_KERN_VELDEN = (
     'artikelnummer', 'naam', 'eenheid', 'btwGroep', 'barcodeDoos', 'barcodeZak',
     'barcode', 'barcodeCodes', 'stuksPerDoos', 'stuksPerZak', 'zoek', 'tekeningen',
+    'regelkortingGroep',
 )
 LOCATIE_KERN_VELDEN = ('code',)
 KLANT_KERN_VELDEN = (
     'klantcode', 'naam', 'straat', 'postcode', 'plaats', 'land', 'contactpersoon',
-    'btwGroep', 'btwNummer', 'betalingstermijn', 'taal',
+    'btwGroep', 'btwNummer', 'betalingstermijn', 'taal', 'regelkortingGroep',
 )
 
 
@@ -905,6 +1070,7 @@ def artikel_kern(doc_id, data):
         'stuksPerZak': data.get('stuksPerZak'),
         'zoek': list(data.get('zoek') or []),
         'tekeningen': data.get('tekeningen') or [],
+        'regelkortingGroep': data.get('regelkortingGroep') or '',
     }
 
 
@@ -925,6 +1091,7 @@ def klant_kern(doc_id, data):
         'btwNummer': data.get('btwNummer') or '',
         'betalingstermijn': data.get('betalingstermijn'),
         'taal': data.get('taal') or '',
+        'regelkortingGroep': data.get('regelkortingGroep') or '',
     }
 
 
@@ -1135,7 +1302,7 @@ def regel_payload(order_id, rij, artikel):
     # LINEPERCENT is de regelkorting op de Axapta-bevestiging (kolom %). Prijs
     # wordt per stuk opgeslagen; prijsPer blijft 1 zodat de bevestiging hetzelfde
     # toont als Axapta bij PRICEUNIT 1. Geen LINEPERCENT in Axapta: veld weglaten,
-    # dan valt de bevestiging terug op de vaste klantkorting.
+    # dan zoekt FMID de korting op in de handelsovereenkomsten (regelkortingen).
     payload = {
         'verkooporderId': order_id,
         'regelnummer': getal(rij['regelnummer']),
@@ -1323,12 +1490,16 @@ def main(met_slot=True):
         orders = lees_open_orders(conn, bedrijf, kolommen)
         sluiten = te_sluiten(staat.get('orders') or {}, orders)
         eindstand = lees_orders_op_nummer(conn, bedrijf, kolommen, sluiten.values()) if sluiten else {}
+        regelkortingen = lees_regelkortingen(conn, bedrijf)
+        kortingsgroepen = lees_kortingsgroepen(conn, bedrijf)
         if stam_doen:
             tekeningen = lees_tekeningen(conn, bedrijf)
             barcodes = lees_barcodes(conn, bedrijf)
+            klant_groepen, artikel_groepen = lees_regelkortingsgroepen(conn, bedrijf)
         else:
             tekeningen = {}
             barcodes = {}
+            klant_groepen, artikel_groepen = {}, {}
     finally:
         conn.close()
     if sluiten:
@@ -1355,6 +1526,22 @@ def main(met_slot=True):
         print(
             f'Voorbeeld barcode A105 15-15: doos {voorbeeld_barcode["doos"] or "—"}, '
             f'zak {voorbeeld_barcode["zak"] or "—"}'
+        )
+    if regelkortingen is not None:
+        print(f'Regelkortingen verkoop: {len(regelkortingen)}')
+        for k in regelkortingen.values():
+            if k['rekening'] == '5013':
+                print(
+                    f"Voorbeeld regelkorting 5013: {k['artikelcode']} {k['artikel'] or '(alle)'} "
+                    f"= {k['percentage1']}% (+{k['percentage2']}%)"
+                )
+                break
+    if kortingsgroepen is not None:
+        print(f'Regelkortingsgroepen: {len(kortingsgroepen)}')
+    if stam_doen:
+        print(
+            f"Regelkortingsgroep bij {sum(1 for g in klant_groepen.values() if g)} klanten en "
+            f"{sum(1 for g in artikel_groepen.values() if g)} artikelen"
         )
     if proef:
         print('Proef klaar. Niets geschreven naar Firestore.')
@@ -1401,6 +1588,29 @@ def main(met_slot=True):
         'ordersZonderKlant': verkoop['zonderKlant'],
         'bron': 'axapta',
     }
+    if regelkortingen is not None:
+        korting_sync = schrijf_spiegel(
+            db, 'regelkortingen', regelkortingen, REGELKORTING_VELDEN,
+            staat.setdefault('regelkortingen', {}), volledig,
+        )
+        hartslag.update({
+            'regelkortingen': korting_sync['aantal'],
+            'regelkortingenBijgewerkt': korting_sync['bijgewerkt'],
+            'regelkortingenVerwijderd': korting_sync['verwijderd'],
+        })
+        print(
+            f"Regelkortingen bijgewerkt: {korting_sync['bijgewerkt']}, verwijderd: {korting_sync['verwijderd']}"
+        )
+    if kortingsgroepen is not None:
+        schrijf_spiegel(
+            db, 'kortingsgroepen', kortingsgroepen, KORTINGSGROEP_VELDEN,
+            staat.setdefault('kortingsgroepen', {}), volledig,
+        )
+    if stam_doen:
+        groep_klanten = schrijf_groep_veld(db, 'klanten', staat['klanten'], klant_groepen)
+        groep_artikelen = schrijf_groep_veld(db, 'artikelen', artikelen, artikel_groepen)
+        hartslag.update({'kortingsgroepKlanten': groep_klanten, 'kortingsgroepArtikelen': groep_artikelen})
+        print(f'Regelkortingsgroep bijgewerkt: {groep_klanten} klanten, {groep_artikelen} artikelen')
     if stam_doen:
         tekening_sync = schrijf_tekeningen(db, tekeningen, artikelen)
         barcode_sync = schrijf_barcodes(db, barcodes, artikelen)

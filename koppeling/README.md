@@ -105,6 +105,16 @@ de telefoon beide kan scannen. Een gevulde hoeveelheid op die barcode
 Barcodes die niet in Axapta staan (Bonfix-import of handmatig gekoppeld)
 worden door de sync niet gewist.
 
+Handelsovereenkomsten → Regelkorting verkoop (`PRICEDISCTABLE`, RELATION 5)
+gaan elke run naar `regelkortingen` (`ax__{RECID}`, bron `axapta`); een
+afspraak die uit Axapta verdwijnt wordt verwijderd, afspraken die in FMID
+zijn gemaakt blijven staan. De regelkortingsgroepen (`PRICEDISCGROUP`, TYPE 1)
+gaan naar `kortingsgroepen`. Bij `--volledig` komt de groep van de klant
+(`CUSTTABLE.LINEDISC`) en van het artikel (`INVENTTABLEMODULE.LINEDISC`,
+verkoop) op `regelkortingGroep`. De korting op een orderregel zelf komt uit
+`SALESLINE.LINEPERCENT` (`korting`). Controleer na het bijwerken eerst met
+`--proef`: die toont het aantal regelkortingen en een voorbeeld voor 5013.
+
 ## Node-script (niet gebruiken op de Pi)
 
 Dit programma leest open verkoopregels uit Axapta en zet een kopie in

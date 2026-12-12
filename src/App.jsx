@@ -8,6 +8,7 @@ import GereedschappenOverzicht from './pages/gereedschappen/GereedschappenOverzi
 import Labels from './pages/labels/Labels'
 import LeveranciersList from './pages/leveranciers/LeveranciersList'
 import KlantenList from './pages/klanten/KlantenList'
+import Regelkortingen from './pages/handelsovereenkomsten/Regelkortingen'
 import PostnlLabels from './pages/postnl/PostnlLabels'
 import InkoopordersList from './pages/inkooporders/InkoopordersList'
 import OpenstaandeInkooporders from './pages/inkooporders/OpenstaandeInkooporders'
@@ -124,6 +125,16 @@ export default function App() {
               <ProtectedRoute>
                 <Layout>
                   <KlantenList />
+                </Layout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/handelsovereenkomsten"
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <Regelkortingen />
                 </Layout>
               </ProtectedRoute>
             }

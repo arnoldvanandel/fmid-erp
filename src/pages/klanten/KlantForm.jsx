@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { addDoc, collection, deleteDoc, doc, serverTimestamp, updateDoc } from 'firebase/firestore'
 import { db } from '../../firebase'
 import { useAuth } from '../../contexts/AuthContext'
@@ -143,6 +144,7 @@ export default function KlantForm({ klant, onDone }) {
     inclBtw: klant?.inclBtw || false,
     kvkNummer: klant?.kvkNummer || '',
     geblokkeerd: klant?.geblokkeerd || false,
+    regelkortingGroep: klant?.regelkortingGroep || '',
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
@@ -227,6 +229,7 @@ export default function KlantForm({ klant, onDone }) {
       inclBtw: !!form.inclBtw,
       kvkNummer: form.kvkNummer.trim(),
       geblokkeerd: !!form.geblokkeerd,
+      regelkortingGroep: form.regelkortingGroep.trim(),
     }
 
     setSaving(true)
@@ -576,6 +579,27 @@ export default function KlantForm({ klant, onDone }) {
                   <input type="checkbox" checked={form.inclBtw} onChange={(e) => set('inclBtw', e.target.checked)} />
                   Prijzen incl. BTW
                 </label>
+              </div>
+            </div>
+            <div className="field-row">
+              <div className="field">
+                <label>Regelkortingsgroep</label>
+                <input
+                  type="text"
+                  value={form.regelkortingGroep}
+                  onChange={(e) => set('regelkortingGroep', e.target.value)}
+                />
+                <p className="hint">
+                  Kortingsgroep uit Axapta (Handelsovereenkomsten, rekeningcode Groep).
+                  {!isNew && (
+                    <>
+                      {' '}
+                      <Link to={`/handelsovereenkomsten?klant=${encodeURIComponent(form.klantcode)}`}>
+                        Regelkortingen van deze klant
+                      </Link>
+                    </>
+                  )}
+                </p>
               </div>
             </div>
           </>
