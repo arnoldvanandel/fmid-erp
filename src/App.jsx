@@ -42,6 +42,10 @@ import OpVoorraadRapport from './pages/voorraad/OpVoorraadRapport'
 import MutatiesOverzicht from './pages/voorraad/MutatiesOverzicht'
 import ProductieordersList from './pages/productieorders/ProductieordersList'
 import VerpakkenDoos from './pages/verpakken/VerpakkenDoos'
+import WeegschaalTest from './pages/verpakken/WeegschaalTest'
+import Montage from './pages/montage/Montage'
+import Inpaksessies from './pages/montage/Inpaksessies'
+import Verpakkingsmateriaal from './pages/montage/Verpakkingsmateriaal'
 import Voorschriften from './pages/verpakken/Voorschriften'
 import VoorschriftToevoegen from './pages/verpakken/VoorschriftToevoegen'
 import LocatiesBeheer from './pages/locaties/LocatiesBeheer'
@@ -497,6 +501,46 @@ export default function App() {
               <ProtectedRoute>
                 <Layout>
                   <Voorschriften />
+                </Layout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/montage/materiaal"
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <Verpakkingsmateriaal />
+                </Layout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/montage/sessies"
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <Inpaksessies />
+                </Layout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/montage"
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <Montage />
+                </Layout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/verpakken/weegschaal"
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <WeegschaalTest />
                 </Layout>
               </ProtectedRoute>
             }

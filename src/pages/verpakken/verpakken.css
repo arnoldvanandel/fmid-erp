@@ -41,6 +41,8 @@
 .verpak-uit { opacity: 0.6; }
 .verpak-knoppen { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .verpak-laatste { margin-top: 20px; }
+.weeg-test-meta { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 8px; color: var(--color-text-muted); font-size: 13px; }
+.weeg-test-ruw { font-family: Consolas, monospace; white-space: pre-wrap; }
 
 /* Etiket voor de labelprinter (LABEL_MAAT in lib/labels.js). De afdruk schuift
    4 mm naar rechts, dus rechts blijft die ruimte vrij. */

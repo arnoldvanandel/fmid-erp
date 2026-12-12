@@ -72,6 +72,7 @@ export default function ArtikelForm({ artikel, onDone }) {
     barcodeZak: artikel?.barcodeZak || '',
     stuksPerDoos: artikel?.stuksPerDoos ?? '',
     stuksPerZak: artikel?.stuksPerZak ?? '',
+    soortZak: artikel?.soortZak === 'groot' || artikel?.soortZak === 'klein' ? artikel.soortZak : '',
     inkoopprijs: artikel?.inkoopprijs ?? '',
     inkoopprijsHoeveelheid: artikel?.inkoopprijsHoeveelheid ?? 1,
     inkoopprijsDatum: artikel?.inkoopprijsDatum || '',
@@ -166,6 +167,7 @@ export default function ArtikelForm({ artikel, onDone }) {
       barcodeCodes: barcodeCodesVan({ barcodeDoos: form.barcodeDoos, barcodeZak: form.barcodeZak }),
       stuksPerDoos: optioneelAantal(form.stuksPerDoos),
       stuksPerZak: optioneelAantal(form.stuksPerZak),
+      soortZak: form.soortZak === 'klein' || form.soortZak === 'groot' ? form.soortZak : '',
       inkoopprijs: Number(form.inkoopprijs) || 0,
       inkoopprijsHoeveelheid: Number(form.inkoopprijsHoeveelheid) || 1,
       inkoopprijsDatum: form.inkoopprijsDatum || '',
@@ -336,6 +338,19 @@ export default function ArtikelForm({ artikel, onDone }) {
                 onChange={(e) => set('stuksPerZak', e.target.value)}
               />
               <span className="hint">Leeg laten als dit artikel niet per zakje binnenkomt.</span>
+            </div>
+            <div className="field">
+              <label htmlFor="art-soort-zak">Soort zakje</label>
+              <select
+                id="art-soort-zak"
+                value={form.soortZak}
+                onChange={(e) => set('soortZak', e.target.value)}
+              >
+                <option value="">—</option>
+                <option value="klein">Klein zakje</option>
+                <option value="groot">Groot zakje</option>
+              </select>
+              <span className="hint">Voor montage: welk zakje er gebruikt moet worden.</span>
             </div>
           </div>
 

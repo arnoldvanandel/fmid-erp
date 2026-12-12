@@ -36,6 +36,16 @@ const navItems = [
   { to: '/voorraad/mutaties', label: 'Voorraadmutaties' },
   { to: '/voorraad/op-voorraad/rapport', label: 'Op voorraad gezet' },
   { to: '/productieorders', label: 'Productieorders' },
+  {
+    groep: 'avres-verpakken',
+    label: 'Avres verpakken',
+    items: [
+      { to: '/montage', label: 'Montage', end: true },
+      { to: '/montage/sessies', label: 'Montage sessies' },
+      { to: '/montage/materiaal', label: 'Verpakkingsmateriaal' },
+      { to: '/verpakken/weegschaal', label: 'Weegschaal test', end: true },
+    ],
+  },
   { to: '/verpakken', label: 'Verpakken doos', end: true },
   { to: '/verpakken/voorschriften', label: 'Verpakkingsvoorschriften', end: true },
   { to: '/verpakken/voorschriften/nieuw', label: 'Voorschrift toevoegen' },

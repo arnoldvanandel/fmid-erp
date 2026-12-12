@@ -2,36 +2,67 @@
 // kiezen, dus dit programmaatje stuurt het label naar de printer die in FMID
 // is ingesteld (niet de standaardprinter van Windows).
 //
-// Start: npm run labelprinter
+// Start: npm run labelprinter  (of labelprinter-starten.cmd)
+// Autostart na inloggen: labelprinter-autostart-installeren.cmd (eenmalig)
 // Luistert alleen op deze pc: http://127.0.0.1:8791
+//
+// Toshiba B-472: als er geen Windows-TPCL-driver is, verschijnt
+// "Toshiba B-472 (COM…)". PNG gaat via toshiba-com-print.py als LC-lijnen
+// (SG geeft SG ERROR op deze printer). Media 100×100, gap 5 mm, lint+sensor.
 
 import { createServer } from 'node:http'
 import { spawn } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const POORT = 8791
 const HOST = '127.0.0.1'
+const TOSHIBA_PREFIX = 'Toshiba B-472 (COM'
+const SCRIPT_MAP = dirname(fileURLToPath(import.meta.url))
+const TOSHIBA_PRINT = join(SCRIPT_MAP, 'toshiba-com-print.py')
 
 function instellingPad() {
   const basis = process.env.LOCALAPPDATA || join(process.env.USERPROFILE || '', 'AppData', 'Local')
   return join(basis, 'FMID', 'labelprinter.json')
 }
 
-async function leesInstelling() {
+async function leesConfig() {
   try {
-    const data = JSON.parse(await readFile(instellingPad(), 'utf8'))
-    return String(data.printer || '').trim()
+    return JSON.parse(await readFile(instellingPad(), 'utf8'))
   } catch {
-    return ''
+    return {}
   }
 }
 
-async function schrijfInstelling(printer) {
+async function leesInstelling() {
+  const data = await leesConfig()
+  return String(data.printer || '').trim()
+}
+
+async function schrijfInstelling(printer, extra = {}) {
   const pad = instellingPad()
+  const huidig = await leesConfig()
   await mkdir(join(pad, '..'), { recursive: true })
-  await writeFile(pad, JSON.stringify({ printer }, null, 2), 'utf8')
+  await writeFile(
+    pad,
+    JSON.stringify({ ...huidig, ...extra, printer }, null, 2),
+    'utf8'
+  )
+}
+
+function isToshibaCom(naam) {
+  return String(naam || '').startsWith(TOSHIBA_PREFIX)
+}
+
+function comUitNaam(naam) {
+  const m = String(naam || '').match(/\(COM(\d+)\)/i)
+  return m ? `COM${m[1]}` : ''
+}
+
+function toshibaNaam(com) {
+  return `${TOSHIBA_PREFIX}${String(com).replace(/^COM/i, '')})`
 }
 
 // Windows PowerShell 5.1 (STA). Niet pwsh: System.Drawing print daar vaak niet.
@@ -71,7 +102,7 @@ function powershell(script, env) {
   })
 }
 
-async function printers() {
+async function windowsPrinters() {
   const uit = await powershell(
     "Get-Printer | Select-Object -ExpandProperty Name | ConvertTo-Json -Compress"
   )
@@ -80,43 +111,190 @@ async function printers() {
   return (Array.isArray(data) ? data : [data]).filter(Boolean)
 }
 
-async function drukAf({ printer, copies, pngBase64, widthMm, heightMm }) {
-  const gekozen = String(printer || '').trim() || (await leesInstelling())
-  if (!gekozen) throw new Error('Geen printer vastgezet op deze pc')
-  printer = gekozen
+async function serielePoorten() {
+  const uit = await powershell(
+    `[System.IO.Ports.SerialPort]::GetPortNames() | ConvertTo-Json -Compress`
+  )
+  if (!uit) return []
+  const data = JSON.parse(uit)
+  return (Array.isArray(data) ? data : [data]).filter(Boolean)
+}
+
+async function printers() {
+  const [win, coms, config] = await Promise.all([
+    windowsPrinters(),
+    serielePoorten(),
+    leesConfig(),
+  ])
+  const voorkeur = String(config.comPort || 'COM5').toUpperCase()
+  const toshiba = []
+  const gekozen = coms.find((c) => c.toUpperCase() === voorkeur) || coms.find((c) => /^COM\d+$/i.test(c))
+  // Alleen USB-serialachtige poorten tonen (geen Bluetooth COM20+ als enige optie).
+  const kandidaten = coms.filter((c) => {
+    const n = Number(String(c).replace(/COM/i, ''))
+    return n > 0 && n < 20
+  })
+  for (const com of kandidaten.length ? kandidaten : gekozen ? [gekozen] : []) {
+    toshiba.push(toshibaNaam(com))
+  }
+  return [...toshiba, ...win]
+}
+
+function mmNaarHi(mm) {
+  return Math.round((Number(mm) || 0) / 25.4 * 100)
+}
+
+async function drukAfWindows({ printer, copies, pngPad, widthMm, heightMm }) {
   const n = Math.min(500, Math.max(1, Number(copies) || 1))
-  const breed = Math.round((Number(widthMm) || 96) / 25.4 * 100)
-  const hoog = Math.round((Number(heightMm) || 98) / 25.4 * 100)
-  const map = await mkdtemp(join(tmpdir(), 'fmid-label-'))
-  const bestand = join(map, 'label.png')
-  try {
-    await writeFile(bestand, Buffer.from(pngBase64, 'base64'))
-    const script = `
+  const cfg = await leesConfig()
+  const isToshiba = /Toshiba B-472 TEC/i.test(printer)
+  // Toshiba: Seagull negeert vaak PaperSize/DrawImage-rect — transform in de bitmap bakken.
+  const papierW = Number(cfg.papierBreedteMm) || (isToshiba ? 100 : widthMm) || 96
+  const papierH = Number(cfg.papierHoogteMm) || (isToshiba ? 100 : heightMm) || 98
+  const inhoudW = Number(cfg.inhoudBreedteMm) || (isToshiba ? 100 : widthMm) || 96
+  const inhoudH = Number(cfg.inhoudHoogteMm) || (isToshiba ? 98 : heightMm) || 98
+  // Positief offsetYMm = inhoud omhoog (witruimte onderaan in de bitmap).
+  const shiftUpMm = Number(cfg.offsetYMm != null ? -cfg.offsetYMm : isToshiba ? 20 : 0)
+  const shiftRightMm = Number(cfg.offsetXMm ?? 0)
+  const script = `
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
-$global:FMID_IMG = [System.Drawing.Image]::FromFile($env:FMID_LABEL)
+$src = [System.Drawing.Image]::FromFile($env:FMID_LABEL)
+$dpi = 8.0
+$cw = [int][Math]::Round([double]$env:FMID_PW_MM * $dpi)
+$ch = [int][Math]::Round([double]$env:FMID_PH_MM * $dpi)
+$iw = [int][Math]::Round([double]$env:FMID_IW_MM * $dpi)
+$ih = [int][Math]::Round([double]$env:FMID_IH_MM * $dpi)
+$ox = [int][Math]::Round([double]$env:FMID_OX_MM * $dpi)
+$oy = [int][Math]::Round([double]$env:FMID_OY_MM * $dpi)
+$canvas = New-Object System.Drawing.Bitmap $cw, $ch
+$canvas.SetResolution(203, 203)
+$g = [System.Drawing.Graphics]::FromImage($canvas)
+$g.Clear([System.Drawing.Color]::White)
+$g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+$g.DrawImage($src, $ox, $oy, $iw, $ih)
+$g.Dispose()
+$src.Dispose()
+$tmp = [System.IO.Path]::ChangeExtension($env:FMID_LABEL, '.print.png')
+$canvas.Save($tmp, [System.Drawing.Imaging.ImageFormat]::Png)
+$canvas.Dispose()
+$global:FMID_IMG = [System.Drawing.Image]::FromFile($tmp)
 $pd = New-Object System.Drawing.Printing.PrintDocument
 $pd.PrinterSettings.PrinterName = $env:FMID_PRINTER
 if (-not $pd.PrinterSettings.IsValid) { throw "Printer niet gevonden: $($env:FMID_PRINTER)" }
 $pd.DefaultPageSettings.Margins = New-Object System.Drawing.Printing.Margins(0,0,0,0)
-$pd.DefaultPageSettings.PaperSize = New-Object System.Drawing.Printing.PaperSize('FMID label', [int]$env:FMID_W, [int]$env:FMID_H)
+$pd.DefaultPageSettings.PaperSize = New-Object System.Drawing.Printing.PaperSize('FMID 100x100', [int]$env:FMID_W, [int]$env:FMID_H)
+foreach ($ps in $pd.PrinterSettings.PaperSizes) {
+  if ($ps.PaperName -match '100|4.?x.?4|100.?x.?100') {
+    $pd.DefaultPageSettings.PaperSize = $ps
+    break
+  }
+}
 $pd.add_PrintPage({
   param($sender, $e)
-  $rechthoek = New-Object System.Drawing.Rectangle(0, 0, $e.PageBounds.Width, $e.PageBounds.Height)
-  $e.Graphics.DrawImage($global:FMID_IMG, $rechthoek)
+  $e.Graphics.DrawImage($global:FMID_IMG, $e.PageBounds)
   $e.HasMorePages = $false
 })
 for ($i = 0; $i -lt [int]$env:FMID_KOPIEEN; $i++) { $pd.Print() }
 $global:FMID_IMG.Dispose()
 $pd.Dispose()
+Remove-Item -Force $tmp -ErrorAction SilentlyContinue
 `
-    await powershell(script, {
-      FMID_LABEL: bestand,
-      FMID_PRINTER: printer,
-      FMID_KOPIEEN: String(n),
-      FMID_W: String(breed),
-      FMID_H: String(hoog),
+  // oy: kleinere Y = hoger op het etiket. shiftUpMm>0 → oy negatief t.o.v. 0.
+  const oyMm = -Math.max(0, shiftUpMm)
+  await powershell(script, {
+    FMID_LABEL: pngPad,
+    FMID_PRINTER: printer,
+    FMID_KOPIEEN: String(n),
+    FMID_W: String(mmNaarHi(papierW)),
+    FMID_H: String(mmNaarHi(papierH)),
+    FMID_PW_MM: String(papierW),
+    FMID_PH_MM: String(papierH),
+    FMID_IW_MM: String(inhoudW),
+    FMID_IH_MM: String(inhoudH),
+    FMID_OX_MM: String(shiftRightMm),
+    FMID_OY_MM: String(oyMm),
+  })
+}
+
+function pythonPad() {
+  return process.env.FMID_PYTHON || 'python'
+}
+
+function runPython(args) {
+  return new Promise((resolve, reject) => {
+    const kind = spawn(pythonPad(), args, { windowsHide: true })
+    let uit = ''
+    let fout = ''
+    kind.stdout.on('data', (b) => {
+      uit += b
     })
+    kind.stderr.on('data', (b) => {
+      fout += b
+    })
+    kind.on('error', reject)
+    kind.on('close', (code) => {
+      if (code === 0) resolve((uit || fout).trim())
+      else {
+        const tekst = (fout || uit).trim()
+        console.error(tekst || `Python stopte met code ${code}`)
+        if (/Access is denied|PermissionError|could not open port/i.test(tekst)) {
+          reject(
+            new Error(
+              'COM-poort bezet (vaak door Windows-printer "Toshiba B-472 TEC"). Kies in Labels die Windows-printer i.p.v. "Toshiba B-472 (COM5)".'
+            )
+          )
+        } else {
+          reject(new Error(korteFout(tekst, code)))
+        }
+      }
+    })
+  })
+}
+
+// PNG → LC-lijnen over RS-232 (SG faalt met SG ERROR op deze B-472).
+async function drukAfToshibaCom({ printer, copies, pngPad, widthMm, heightMm }) {
+  const com = comUitNaam(printer) || (await leesConfig()).comPort || 'COM5'
+  const n = Math.min(500, Math.max(1, Number(copies) || 1))
+  const wMm = Number(widthMm) || 96
+  const hMm = Number(heightMm) || 98
+  const cfg = await leesConfig()
+  const baud = String(cfg.baud || 9600)
+  const stap = String(cfg.stap || 2) // 1=scherp, 2=normaal, 3=snel
+  const uit = await runPython([
+    TOSHIBA_PRINT,
+    '--com',
+    com,
+    '--png',
+    pngPad,
+    '--copies',
+    String(n),
+    '--width-mm',
+    String(wMm),
+    '--height-mm',
+    String(hMm),
+    '--baud',
+    baud,
+    '--stap',
+    stap,
+  ])
+  if (uit) console.log(uit)
+  await schrijfInstelling(printer, { comPort: com, baud: Number(baud), stap: Number(stap) })
+}
+
+async function drukAf({ printer, copies, pngBase64, widthMm, heightMm }) {
+  const gekozen = String(printer || '').trim() || (await leesInstelling())
+  if (!gekozen) throw new Error('Geen printer vastgezet op deze pc')
+  printer = gekozen
+  const map = await mkdtemp(join(tmpdir(), 'fmid-label-'))
+  const bestand = join(map, 'label.png')
+  try {
+    await writeFile(bestand, Buffer.from(pngBase64, 'base64'))
+    if (isToshibaCom(printer)) {
+      await drukAfToshibaCom({ printer, copies, pngPad: bestand, widthMm, heightMm })
+    } else {
+      await drukAfWindows({ printer, copies, pngPad: bestand, widthMm, heightMm })
+    }
   } finally {
     await rm(map, { recursive: true, force: true })
   }
@@ -170,7 +348,8 @@ const server = createServer(async (req, res) => {
       if (!naam) throw new Error('Kies een printer')
       const lijst = await printers()
       if (!lijst.includes(naam)) throw new Error(`Printer niet gevonden op deze pc: ${naam}`)
-      await schrijfInstelling(naam)
+      const extra = isToshibaCom(naam) ? { comPort: comUitNaam(naam) } : {}
+      await schrijfInstelling(naam, extra)
       stuur(res, 200, { printer: naam })
       return
     }
@@ -191,6 +370,14 @@ const server = createServer(async (req, res) => {
 
 server.requestTimeout = 0
 server.headersTimeout = 0
+server.on('error', (e) => {
+  if (e.code === 'EADDRINUSE') {
+    console.log(`Poort ${POORT} is al in gebruik — de labelprinter draait waarschijnlijk al.`)
+    process.exit(0)
+  }
+  console.error(e)
+  process.exit(1)
+})
 server.listen(POORT, HOST, () => {
   console.log(`Labelprinter luistert op http://${HOST}:${POORT}`)
   console.log('Laat dit venster open zolang je labels afdrukt.')

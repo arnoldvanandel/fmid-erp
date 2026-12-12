@@ -290,10 +290,12 @@ service cloud.firestore {
     }
 
     // Instellingen voor de hele app (o.a. testfase voor mail). Iedereen leest,
-    // alleen een admin wijzigt.
+    // alleen een admin wijzigt. Verpakkingsmateriaal (zakjes/doos-tarra) mag
+    // het magazijn ook wegen en opslaan.
     match /instellingen/{docId} {
-      allow read: if isActive() || (isMagazijn() && docId == 'algemeen');
-      allow create, update, delete: if isAdmin();
+      allow read: if isActive() || (isMagazijn() && (docId == 'algemeen' || docId == 'verpakkingsmateriaal'));
+      allow create, update: if isAdmin() || (isMagazijn() && docId == 'verpakkingsmateriaal');
+      allow delete: if isAdmin();
     }
 
     // Looproute / afstandsmatrix voor picklijsten. Iedereen die mag picken
@@ -323,6 +325,13 @@ service cloud.firestore {
       allow read: if isActive() || isMagazijn();
       allow create, update: if isActive() || isMagazijn();
       allow delete: if isAdmin();
+    }
+
+    // Inpaksessies uit Montage: per artikel hoeveel dozen/stuks, met datum en tijd.
+    match /inpaksessies/{docId} {
+      allow read: if isActive() || isMagazijn();
+      allow create: if isActive() || isMagazijn();
+      allow update, delete: if isAdmin();
     }
 
     // Palletbonnen (verzendformulier): per pallet wat erop staat. Blijven
