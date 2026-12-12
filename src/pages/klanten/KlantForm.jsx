@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { addDoc, collection, deleteDoc, doc, serverTimestamp, updateDoc } from 'firebase/firestore'
 import { db } from '../../firebase'
 import { useAuth } from '../../contexts/AuthContext'
 import { MAIL_TALEN } from '../../lib/inkooporderMail'
+import RegelkortingOverzicht from '../../components/RegelkortingOverzicht'
 import { ADRES_TYPES, BTW_GROEPEN, KLANTGROEPEN, LEVERINGSVOORWAARDEN, VALUTA } from '../../lib/stamgegevens'
 
 // Tabbladen zoals bij de klant in Axapta; zelfde opzet als LeverancierForm.
@@ -14,6 +14,7 @@ const TABS = [
   { id: 'contact', label: 'Contactgegevens' },
   { id: 'levering', label: 'Levering' },
   { id: 'betaling', label: 'Betaling' },
+  { id: 'regelkorting', label: 'Regelkorting' },
 ]
 
 const LEEG_ADRES = {
@@ -581,27 +582,28 @@ export default function KlantForm({ klant, onDone }) {
                 </label>
               </div>
             </div>
-            <div className="field-row">
-              <div className="field">
-                <label>Regelkortingsgroep</label>
-                <input
-                  type="text"
-                  value={form.regelkortingGroep}
-                  onChange={(e) => set('regelkortingGroep', e.target.value)}
-                />
-                <p className="hint">
-                  Kortingsgroep uit Axapta (Handelsovereenkomsten, rekeningcode Groep).
-                  {!isNew && (
-                    <>
-                      {' '}
-                      <Link to={`/handelsovereenkomsten?klant=${encodeURIComponent(form.klantcode)}`}>
-                        Regelkortingen van deze klant
-                      </Link>
-                    </>
-                  )}
-                </p>
-              </div>
+          </>
+        )}
+
+        {activeTab === 'regelkorting' && (
+          <>
+            <div className="field" style={{ maxWidth: 320 }}>
+              <label>Regelkortingsgroep</label>
+              <input
+                type="text"
+                value={form.regelkortingGroep}
+                onChange={(e) => set('regelkortingGroep', e.target.value)}
+                placeholder="Geen"
+              />
+              <p className="hint">Alleen nodig voor afspraken met rekeningcode Groep.</p>
             </div>
+            {isNew ? (
+              <p className="hint">Sla de klant eerst op.</p>
+            ) : (
+              <RegelkortingOverzicht
+                klant={{ klantcode: form.klantcode.trim(), regelkortingGroep: form.regelkortingGroep.trim() }}
+              />
+            )}
           </>
         )}
       </div>

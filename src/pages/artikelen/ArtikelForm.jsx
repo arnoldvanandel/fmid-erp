@@ -25,6 +25,7 @@ import { STATUS_BADGE as VERKOOP_STATUS_BADGE, STATUS_LABEL as VERKOOP_STATUS_LA
 import { tekeningHref } from '../../lib/tekeningen'
 import Modal from '../../components/Modal'
 import ArtikelKiezer from '../../components/ArtikelKiezer'
+import RegelkortingOverzicht from '../../components/RegelkortingOverzicht'
 import MutatieForm from '../voorraad/MutatieForm'
 import InkooporderForm from '../inkooporders/InkooporderForm'
 import VerkooporderForm from '../verkooporders/VerkooporderForm'
@@ -528,6 +529,17 @@ export default function ArtikelForm({ artikel, onDone }) {
             </p>
           </div>
           </div>
+
+          {!isNew && (
+            <div className="price-panel" style={{ marginTop: 18 }}>
+              <h4 className="price-panel-title">
+                Regelkorting verkoop — groep {form.regelkortingGroep.trim() || 'geen'}
+              </h4>
+              <RegelkortingOverzicht
+                artikel={{ artikelnummer: form.artikelnummer.trim(), regelkortingGroep: form.regelkortingGroep.trim() }}
+              />
+            </div>
+          )}
 
           <div className="price-panel" style={{ marginTop: 18 }}>
             <h4 className="price-panel-title">Inkoopstaffel</h4>

@@ -348,7 +348,7 @@ export default function Regelkortingen() {
   const { data: kortingen, loading, error } = useCollection('regelkortingen')
   const { data: klanten } = useCollection('klanten', { orderByField: 'klantcode' })
   const { data: groepen } = useCollection('kortingsgroepen')
-  const [zoek, setZoek] = useState(params.get('klant') || '')
+  const [zoek, setZoek] = useState(params.get('zoek') || params.get('klant') || '')
   const [bewerken, setBewerken] = useState(null)
 
   const klantNaam = useMemo(
