@@ -93,18 +93,25 @@ export function montageGegevens({ artikel, voorschrift, labels, materiaal } = {}
   }
 }
 
-// Maximale afwijking van het doelgewicht: ±1,5 gram.
+// Absolute ondergrens voor de zakmarge (±1,5 g). Bij zwaardere stuks geldt
+// daarnaast een halve stuk, zodat een zak met correct aantal (maar normale
+// stuk-tot-stuk-spreiding) niet als "te licht" wordt afgekeurd.
 export const MONTAGE_MARGE_KG = 0.0015
 
+export function zakMargeKg(gewichtPerProduct) {
+  return Math.max(MONTAGE_MARGE_KG, 0.45 * (Number(gewichtPerProduct) || 0))
+}
+
 // Aantal stuks in het zakje op de schaal. `doelStuks` mag lager zijn dan een
-// vol zakje (restzak). Marge: ±1,5 g.
+// vol zakje (restzak). Marge: minstens ±1,5 g, anders ±½ stuk.
 export function telZakje({ kg, tarraZak = 0, gewichtPerProduct, aantalPerZak, doelStuks }) {
   const doel = doelStuks > 0 ? doelStuks : aantalPerZak
   const inhoud = kg - tarraZak
   const aantal = Math.max(0, Math.round(inhoud / gewichtPerProduct))
   const afwijking = inhoud - doel * gewichtPerProduct
-  const klopt = aantal === doel && Math.abs(afwijking) <= MONTAGE_MARGE_KG
-  return { aantal, klopt, afwijking, doel }
+  const marge = zakMargeKg(gewichtPerProduct)
+  const klopt = aantal === doel && Math.abs(afwijking) <= marge
+  return { aantal, klopt, afwijking, doel, marge }
 }
 
 export function zakGewicht({ tarraZak = 0, gewichtPerProduct, aantalPerZak }) {

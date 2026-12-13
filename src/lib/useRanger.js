@@ -33,8 +33,9 @@ async function schakel(stroom, port, platform) {
 }
 
 // Leest één platform van de Ranger 7000 zo vaak als de schaal antwoordt
-// (SNS bij het wisselen, daarna steeds IP). `meting.kg` is het nettogewicht
-// van de schaal, `meting.stabiel` is false zolang de schaal een '?' stuurt.
+// (SNS bij het wisselen, daarna steeds IP). `meting.kg` is het brutogewicht
+// op de schaal (of netto + schaaltarra), `meting.stabiel` is false zolang
+// de schaal een '?' stuurt.
 export function useRanger(platform) {
   const [meting, setMeting] = useState(null)
   const [verbonden, setVerbonden] = useState(false)
@@ -77,15 +78,29 @@ export function useRanger(platform) {
         }
         const m = leesRangerRegel(antwoord)
         if (m.soort !== 'gewicht') continue
-        const factor = NAAR_KILO[m.netto.eenheid]
-        if (!factor) {
+        // Bruto = wat er fysiek op de schaal ligt. Netto is al zonder eventuele
+        // schaaltarra; montage/inpak trekken zelf zakje/doos af. Bij actieve
+        // schaaltarra zou netto + software-tarra dubbel aftrekken (~zakgewicht te licht).
+        const naarKg = (deel) => {
+          if (!deel) return null
+          const f = NAAR_KILO[deel.eenheid]
+          return f ? deel.waarde * f : null
+        }
+        const brutoKg = naarKg(m.bruto)
+        const nettoKg = naarKg(m.netto)
+        const schaalTarraKg = naarKg(m.tarra)
+        let kg = brutoKg
+        if (kg == null && nettoKg != null) {
+          kg = schaalTarraKg != null ? nettoKg + schaalTarraKg : nettoKg
+        }
+        if (kg == null) {
           setFout('Zet de weegschaal op kg of g (niet op stuks tellen).')
           continue
         }
         setFout(null)
         setMeting({
-          kg: m.netto.waarde * factor,
-          weergave: m.netto,
+          kg,
+          weergave: m.bruto || m.netto,
           stabiel: !antwoord.includes('?'),
           platform: actief,
         })
