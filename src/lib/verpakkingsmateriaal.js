@@ -1,4 +1,4 @@
-// Vaste gewichten van zakjes en de standaard doos voor montage.
+// Vaste gewichten van zakjes, de standaard doos (montage) en de omdoos (inpakken).
 // Eén document: instellingen/verpakkingsmateriaal.
 import { useEffect, useState } from 'react'
 import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore'
@@ -10,6 +10,7 @@ export const VERPAKKINGSMATERIALEN = [
   { id: 'kleinZakje', label: 'Klein zakje', veld: 'kleinZakjeKg' },
   { id: 'grootZakje', label: 'Groot zakje', veld: 'grootZakjeKg' },
   { id: 'bruineDoos', label: 'Standaard bruine doos', veld: 'bruineDoosKg' },
+  { id: 'omdoos', label: 'Omdoos (inpakstation)', veld: 'omdoosKg' },
 ]
 
 function kilo(waarde) {
@@ -30,6 +31,11 @@ export function tarraZakVanMateriaal(materiaal, soortZak) {
 
 export function tarraDoosVanMateriaal(materiaal) {
   return leesMateriaalKg(materiaal, 'bruineDoosKg')
+}
+
+// Lege omdoos bij het inpakken met scan + weegschaal.
+export function omdoosVanMateriaal(materiaal) {
+  return leesMateriaalKg(materiaal, 'omdoosKg')
 }
 
 export function useVerpakkingsmateriaal() {

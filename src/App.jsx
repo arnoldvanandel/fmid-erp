@@ -31,6 +31,7 @@ import PicklijstMobiel from './pages/picklijsten/PicklijstMobiel'
 import PickrapportAfdruk from './pages/picklijsten/PickrapportAfdruk'
 import PickrapportenList from './pages/picklijsten/PickrapportenList'
 import InpakMobiel from './pages/picklijsten/InpakMobiel'
+import InpakScan from './pages/picklijsten/InpakScan'
 import InpaklijstAfdruk from './pages/picklijsten/InpaklijstAfdruk'
 import InpakrapportAfdruk from './pages/picklijsten/InpakrapportAfdruk'
 import PalletbonnenList from './pages/palletbonnen/PalletbonnenList'
@@ -361,6 +362,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <InpakMobiel />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/picklijsten/:klantId/inpakken-scan"
+            element={
+              <ProtectedRoute>
+                <InpakScan />
               </ProtectedRoute>
             }
           />

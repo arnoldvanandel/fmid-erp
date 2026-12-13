@@ -23,7 +23,8 @@ export default function Verpakkingsmateriaal() {
   const { profile } = useAuth()
   const gebruiker = profile?.naam || profile?.email || ''
   const { materiaal, loading } = useVerpakkingsmateriaal()
-  const ranger = useRanger(1)
+  const [platform, setPlatform] = useState(2)
+  const ranger = useRanger(platform)
   const [bezig, setBezig] = useState(null)
   const [fout, setFout] = useState(null)
   const [melding, setMelding] = useState(null)
@@ -53,13 +54,20 @@ export default function Verpakkingsmateriaal() {
         <div>
           <h1>Verpakkingsmateriaal</h1>
           <div className="page-header-sub">
-            Vaste gewichten van klein zakje, groot zakje en de standaard bruine doos
+            Vaste gewichten van zakjes, de standaard bruine doos en de omdoos voor het inpakken
           </div>
         </div>
         <div className="montage-schaal">
           <Link to="/montage" className="btn btn-secondary">
             Naar montage
           </Link>
+          <label className="montage-platform">
+            Platform
+            <select value={platform} onChange={(e) => setPlatform(Number(e.target.value))}>
+              <option value={1}>1 (klein)</option>
+              <option value={2}>2 (groot)</option>
+            </select>
+          </label>
           {!rangerOndersteund ? null : ranger.verbonden ? (
             <button type="button" className="btn btn-ghost btn-sm" onClick={ranger.verbreek}>
               Weegschaal loskoppelen
@@ -87,8 +95,8 @@ export default function Verpakkingsmateriaal() {
 
       <div className="card card-pad">
         <p className="hint" style={{ marginBottom: 16 }}>
-          Leg één leeg zakje of één lege doos op de schaal (platform 1) en klik op Opslaan. Montage gebruikt deze
-          gewichten automatisch.
+          Leg één leeg zakje of één lege doos op de schaal en klik op Opslaan. Montage en het inpakken met scan
+          gebruiken deze gewichten automatisch. Weeg de omdoos op het platform van het inpakstation.
         </p>
         {loading ? (
           <p className="hint">Laden…</p>

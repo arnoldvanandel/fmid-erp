@@ -1,0 +1,165 @@
+/* Inpakken met barcode + weegschaal (inpakstation, schermvullend). */
+.inpakscan {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+.inpakscan-inhoud {
+  flex: 1;
+  overflow: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.inpakscan-balk { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+.inpakscan-raster {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.inpakscan-hoofd { display: flex; flex-direction: column; gap: 14px; }
+.inpakscan-hoofd .montage-licht { min-height: 200px; }
+.inpakscan-hoofd .montage-licht.fout .montage-licht-kop { font-size: 40px; }
+.inpakscan-hoofd .montage-licht.fout .montage-licht-sub { font-size: 22px; font-weight: 600; }
+.inpakscan-melding { font-size: 16px; }
+
+/* Fouten en blokkades: groot rood vlak, niet te missen. */
+.inpakscan-waarschuwing {
+  padding: 18px 20px;
+  border-radius: var(--radius);
+  background: var(--color-danger);
+  color: var(--color-surface);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-danger) 35%, transparent);
+  animation: inpakscan-knipper 1.1s ease-in-out 2;
+}
+.inpakscan-waarschuwing-oranje {
+  background: var(--color-warning);
+  color: #1a1a1a;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-warning) 40%, transparent);
+}
+@keyframes inpakscan-knipper {
+  0%, 100% { opacity: 1; }
+  40% { opacity: 0.72; }
+}
+
+.inpakscan-scan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.inpakscan-scan .field { margin-bottom: 0; }
+.inpakscan-scan .field:first-child { flex: 1 1 300px; }
+.inpakscan-scan input { font-size: 20px; }
+.inpakscan-label { display: block; font-size: 13px; color: var(--color-text-muted); margin-bottom: 6px; }
+.inpakscan-keuze { display: flex; gap: 6px; }
+.inpakscan-keuze .btn { min-width: 72px; }
+.inpakscan-keuze-actief {
+  background: var(--color-primary-tint);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  font-weight: 700;
+}
+.inpakscan-los input { width: 120px; }
+.inpakscan-uitleg { margin: 0; }
+
+.inpakscan-wacht {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 2px solid var(--color-primary);
+  border-radius: var(--radius);
+  background: var(--color-primary-tint);
+}
+
+.inpakscan-stukgewicht {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+.inpakscan-stukgewicht .hint { margin: 0; }
+.inpakscan-stukgewicht-rij {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.inpakscan-stukgewicht-rij .field { margin: 0; }
+.inpakscan-stukgewicht-rij input { width: 140px; }
+
+.inpakscan-knoppen { display: flex; flex-wrap: wrap; gap: 8px; }
+.inpakscan-doos { display: flex; flex-direction: column; gap: 12px; }
+.inpakscan-doos h3 { margin: 0; font-size: 24px; }
+.inpakscan-doos-gegevens { display: flex; flex-wrap: wrap; gap: 14px; color: var(--color-text-muted); font-size: 14px; }
+.inpakscan-inhoudlijst { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.inpakscan-inhoudlijst li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  background: var(--color-bg);
+}
+.inpakscan-inhoudlijst span { color: var(--color-text-muted); font-size: 13px; }
+.inpakscan-gesloten { border-top: 1px solid var(--color-border); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.inpakscan-gesloten h4 { margin: 0; font-size: 14px; color: var(--color-text-muted); }
+.inpakscan-gesloten-doos { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.inpakscan-gesloten-doos .badge { margin-left: 6px; }
+
+.inpakscan-voortgang {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--color-bg);
+  overflow: hidden;
+  margin-bottom: 4px;
+}
+.inpakscan-voortgang-vulling { height: 100%; background: var(--color-primary); border-radius: inherit; }
+.inpakscan-voortgang-vulling.vol { background: var(--color-success); }
+tr.inpakscan-actief td { background: var(--color-primary-tint); }
+
+.inpakscan-klaar { max-width: 640px; display: flex; flex-direction: column; gap: 12px; }
+.inpakscan-klaar h1 { margin: 0; }
+
+@media (max-width: 1000px) {
+  .inpakscan-raster { grid-template-columns: 1fr; }
+}
+
+/* Doosbon: alleen bij afdrukken zichtbaar. */
+.doosbon-print { display: none; }
+
+@media print {
+  body.doosbon-actief > *:not(.doosbon-print) { display: none !important; }
+  body.doosbon-actief .doosbon-print { display: block; }
+  .doosbon {
+    --fmid-blauw: #3a4899;
+    font-family: Arial, sans-serif;
+    color: #000;
+    font-size: 11pt;
+  }
+  .doosbon-kop { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6mm; }
+  .doosbon-kop img { height: 14mm; }
+  .doosbon-nummer { font-size: 32pt; font-weight: 700; color: var(--fmid-blauw); }
+  .doosbon-klant { font-size: 16pt; margin-bottom: 2mm; }
+  .doosbon-regel { margin-bottom: 4mm; }
+  .doosbon-tabel { width: 100%; border-collapse: collapse; margin-bottom: 4mm; }
+  .doosbon-tabel th { text-align: left; background: var(--fmid-blauw); color: #fff; padding: 2mm; }
+  .doosbon-tabel td { border-bottom: 0.3mm solid #ccc; padding: 2mm; }
+  .doosbon-tabel .num { text-align: right; }
+  .doosbon-voet { font-size: 9pt; color: #444; }
+}

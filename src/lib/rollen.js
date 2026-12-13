@@ -23,6 +23,7 @@ const MAGAZIJN_SCHERMEN = [
   '/picklijsten/:klantId/mobiel',
   '/picklijsten/:klantId/rapport',
   '/picklijsten/:klantId/inpakken',
+  '/picklijsten/:klantId/inpakken-scan',
   '/picklijsten/:klantId/inpaklijst',
   '/picklijsten/:klantId/inpakrapport',
   '/palletbonnen',

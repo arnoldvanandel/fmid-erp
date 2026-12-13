@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { PicklijstQr } from '../../components/PicklijstQrVenster'
 import { useAuth } from '../../contexts/AuthContext'
 import { useCollection } from '../../hooks/useCollection'
@@ -66,6 +66,7 @@ function orderVan(periode) {
 
 export default function PicklijstenList() {
   const { profile, isMagazijn } = useAuth()
+  const navigate = useNavigate()
   const { data: klanten, loading: loadingKlanten, error: errorKlanten } = useCollection('klanten', {
     orderByField: 'klantcode',
   })
@@ -281,6 +282,11 @@ export default function PicklijstenList() {
   function handleInpakken() {
     const g = keuze()
     if (g) toonQr(g.klant, 'inpakken')
+  }
+
+  function handleInpakkenScan() {
+    const g = keuze()
+    if (g) navigate(padVan(g.klant.id, '/inpakken-scan'))
   }
 
   function handleInpaklijst() {
@@ -524,6 +530,9 @@ export default function PicklijstenList() {
               <button type="button" className="btn btn-secondary" disabled={loading} onClick={handleInpakken}>
                 Inpakken
               </button>
+              <button type="button" className="btn btn-secondary" disabled={loading} onClick={handleInpakkenScan}>
+                Inpakken met scan + weegschaal
+              </button>
               <button type="button" className="btn btn-secondary" disabled={loading} onClick={handleInpaklijst}>
                 PDF inpaklijst
               </button>
@@ -611,6 +620,9 @@ export default function PicklijstenList() {
                         <button type="button" className="btn btn-secondary btn-sm" onMouseDown={() => toonQr(k, 'inpakken')}>
                           Inpakken
                         </button>
+                        <Link className="btn btn-secondary btn-sm" to={padVan(k.id, '/inpakken-scan')}>
+                          Inpakken met scan
+                        </Link>
                         <button type="button" className="btn btn-secondary btn-sm" onClick={() => openInpaklijst(k.id)}>
                           PDF inpaklijst
                         </button>

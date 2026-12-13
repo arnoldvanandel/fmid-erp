@@ -88,10 +88,12 @@ service cloud.firestore {
     match /artikelen/{docId} {
       allow read: if isActive() || isMagazijn();
       allow create, update: if isActive();
-      // Magazijn: alleen een barcode koppelen (zie src/lib/artikelBarcodes.js).
+      // Magazijn: alleen een barcode koppelen (zie src/lib/artikelBarcodes.js)
+      // of het stukgewicht invullen bij het inpakken (src/lib/inpakScan.js).
       allow update: if isMagazijn() && wijzigtAlleen([
         'barcode', 'barcodeDoos', 'barcodeZak', 'barcodeCodes', 'barcodeBron',
-        'stuksPerDoos', 'stuksPerZak', 'zoek'
+        'stuksPerDoos', 'stuksPerZak', 'zoek',
+        'gewicht', 'gewichtBron', 'gewichtGewijzigdDoor', 'gewichtGewijzigdOp'
       ]);
       allow delete: if isAdmin();
     }
@@ -332,6 +334,14 @@ service cloud.firestore {
       allow read: if isActive() || isMagazijn();
       allow create: if isActive() || isMagazijn();
       allow update, delete: if isAdmin();
+    }
+
+    // Inpakken met barcode + weegschaal: per inpakronde welke scan in welke
+    // doos ging, met gewicht, tijd en gebruiker (src/lib/inpakScan.js).
+    match /inpakscans/{docId} {
+      allow read: if isActive() || isMagazijn();
+      allow create, update: if isActive() || isMagazijn();
+      allow delete: if isAdmin();
     }
 
     // Palletbonnen (verzendformulier): per pallet wat erop staat. Blijven

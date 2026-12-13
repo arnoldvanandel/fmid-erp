@@ -6,7 +6,8 @@ import { useAuth } from '../../contexts/AuthContext'
 import { haalArtikelOpNummer } from '../../lib/artikelZoeken'
 import Modal from '../../components/Modal'
 import { drukElementAf, haalPrintersOp, printerNaam } from '../../lib/labels'
-import { useWeegschaal, weegschaalOndersteund } from '../../lib/weegschaal'
+import { rangerOndersteund, useRanger } from '../../lib/useRanger'
+import { toonMeting } from '../../lib/rangerLezen'
 import {
   aantalInDoos,
   fotoSleutel,
@@ -63,7 +64,8 @@ function bewaardArtikel() {
 export default function VerpakkenDoos() {
   const { profile } = useAuth()
   const gebruiker = profile?.naam || profile?.email || ''
-  const weegschaal = useWeegschaal()
+  // Zelfde Ohaus Ranger-verbinding als Weegschaal test / inpakken; platform 2 (groot).
+  const ranger = useRanger(2)
 
   const [term, setTerm] = useState(bewaardArtikel)
   const [lijst, setLijst] = useState([])
@@ -88,7 +90,7 @@ export default function VerpakkenDoos() {
     verpakking && perStuk > 0 && verpakking.aantalPerDoos != null && verpakking.tarraDoos != null
   )
 
-  const gewicht = weegschaal.verbonden ? weegschaal.gewicht : leesKilo(handGewicht)
+  const gewicht = ranger.verbonden && ranger.meting?.kg != null ? ranger.meting.kg : leesKilo(handGewicht)
   const klopt = volledig && gewichtKlopt(gewicht, verpakking)
 
   useEffect(() => {
@@ -196,7 +198,7 @@ export default function VerpakkenDoos() {
       return
     }
     if (gewicht === null) {
-      setFout(weegschaal.verbonden ? 'Nog geen gewicht van de weegschaal ontvangen.' : 'Vul het gewicht van de doos in.')
+      setFout(ranger.verbonden ? 'Nog geen gewicht van de weegschaal ontvangen.' : 'Vul het gewicht van de doos in.')
       return
     }
     // Gewicht vastzetten: de weegschaal loopt door terwijl het venster openstaat.
@@ -369,10 +371,18 @@ export default function VerpakkenDoos() {
 
         <div className="card card-pad verpak-weeg">
           <h3>Weegschaal</h3>
+          <p className="hint" style={{ marginTop: 0 }}>Ohaus Ranger · platform 2</p>
           <div className="verpak-gewicht">
             <span className="hint">Huidig gewicht doos</span>
-            {weegschaal.verbonden ? (
-              <strong>{weegschaal.gewicht === null ? '—' : getal(weegschaal.gewicht)}</strong>
+            {ranger.verbonden ? (
+              <strong>
+                {ranger.meting ? toonMeting(ranger.meting.weergave) : '—'}
+                {ranger.meting && !ranger.meting.stabiel ? (
+                  <span className="badge badge-warning" style={{ marginLeft: 8 }}>
+                    beweegt
+                  </span>
+                ) : null}
+              </strong>
             ) : (
               <input
                 type="text"
@@ -389,18 +399,18 @@ export default function VerpakkenDoos() {
           <div className={'verpak-licht' + (volledig ? (klopt ? ' goed' : ' fout') : '')} role="status">
             {!volledig ? 'Kies een artikel' : klopt ? 'Gewicht klopt' : 'Gewicht klopt niet'}
           </div>
-          {weegschaal.fout && <div className="banner banner-warning">{weegschaal.fout}</div>}
-          {!weegschaalOndersteund ? (
+          {ranger.fout && <div className="banner banner-warning">{ranger.fout}</div>}
+          {!rangerOndersteund ? (
             <p className="hint">Deze browser kan geen weegschaal lezen. Gebruik Chrome of Edge, of typ het gewicht.</p>
-          ) : weegschaal.verbonden ? (
+          ) : ranger.verbonden ? (
             <div>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={weegschaal.verbreek}>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={ranger.verbreek}>
                 Weegschaal loskoppelen
               </button>
             </div>
           ) : (
             <div>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={weegschaal.verbind}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={ranger.verbind}>
                 Weegschaal verbinden
               </button>{' '}
               <span className="hint">Of typ het gewicht.</span>

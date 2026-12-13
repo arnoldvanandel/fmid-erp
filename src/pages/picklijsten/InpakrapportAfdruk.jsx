@@ -13,6 +13,24 @@ function orderTekst(regel) {
   return nums.length ? nums.join(' · ') : '—'
 }
 
+function kgTekst(kg) {
+  const n = Number(kg)
+  if (!Number.isFinite(n) || n <= 0) return ''
+  return `${n.toLocaleString('nl-NL', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} kg`
+}
+
+function DoosGewicht({ info }) {
+  if (!info?.eindKg) return null
+  return (
+    <span style={{ fontWeight: 400, fontSize: '0.85em', marginLeft: 8 }}>
+      · gewogen {kgTekst(info.eindKg)}
+      {info.geslotenOp ? ` · ${formatDateTime(info.geslotenOp)}` : ''}
+      {info.door ? ` · ${info.door}` : ''}
+      {info.afwijkingGeaccepteerd ? ' · gewichtsafwijking geaccepteerd' : ''}
+    </span>
+  )
+}
+
 // Overzicht van wat ingepakt is: per doos, met picklocatie en verkooporder(s).
 export default function InpakrapportAfdruk() {
   const { klantId } = useParams()
@@ -138,6 +156,7 @@ export default function InpakrapportAfdruk() {
               Ingepakt {formatDateTime(rapport.ingepaktOp)}
               {rapport.gebruiker ? ` · ${rapport.gebruiker}` : ''}
               {` · ${dozen.length} ${dozen.length === 1 ? 'doos' : 'dozen'}`}
+              {rapport.methode === 'scan' ? ' · gescand en gewogen' : ''}
             </div>
           </div>
           <img src="/fmid-logo.png" alt="FMID" className="ontvangst-logo" />
@@ -148,12 +167,22 @@ export default function InpakrapportAfdruk() {
           {ordernummers.length ? ` Orders: ${ordernummers.join(' · ')}.` : ''}
         </p>
 
+        {(rapport.tekorten || []).length > 0 && (
+          <p className="doc-instructie">
+            <strong>Afgerond met tekort:</strong>{' '}
+            {rapport.tekorten.map((t) => `${t.artikelnummer} ${aantal(t.tekort)} ${t.eenheid || ''}`.trim()).join(' · ')}
+          </p>
+        )}
+
         {dozen.length === 0 ? (
           <p className="doc-instructie">Er staat nog niets in een doos.</p>
         ) : (
           dozen.map(([doos, regels]) => (
             <section key={doos} className="inpakrapport-doos">
-              <h2 className="pick-kop">Doos {doos}</h2>
+              <h2 className="pick-kop">
+                Doos {doos}
+                <DoosGewicht info={(rapport.dozenInfo || []).find((d) => String(d.doos) === String(doos))} />
+              </h2>
               <table className="ontvangst-tabel">
                 <thead>
                   <tr>
