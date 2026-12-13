@@ -5,7 +5,12 @@ import { useCollection } from '../../hooks/useCollection'
 import { db } from '../../firebase'
 import { useAuth } from '../../contexts/AuthContext'
 import { formatDate } from '../../lib/format'
-import { MONTAGE_MARGE_GRAM_STANDAARD } from '../../lib/montage'
+import {
+  MONTAGE_DIAMETERS,
+  MONTAGE_MARGE_GRAM_STANDAARD,
+  MONTAGE_MARGE_PER_DIAMETER_STANDAARD,
+  leesMontageMargeTabel,
+} from '../../lib/montage'
 import { ROL_LABELS } from '../../lib/rollen'
 
 const ROL_BADGES = {
@@ -111,35 +116,60 @@ function TestfaseInstelling() {
   )
 }
 
+function leesGramVeld(waarde) {
+  const n = Number(String(waarde ?? '').trim().replace(',', '.'))
+  return Number.isFinite(n) ? n : NaN
+}
+
 function MontageMargeInstelling() {
   const { profile } = useAuth()
   const { instellingen, loading } = useInstellingen()
-  const [gram, setGram] = useState(String(MONTAGE_MARGE_GRAM_STANDAARD))
+  const [standaard, setStandaard] = useState(String(MONTAGE_MARGE_GRAM_STANDAARD))
+  const [perDiameter, setPerDiameter] = useState(() =>
+    Object.fromEntries(MONTAGE_DIAMETERS.map((d) => [d, String(MONTAGE_MARGE_PER_DIAMETER_STANDAARD[d])]))
+  )
   const [bezig, setBezig] = useState(false)
   const [fout, setFout] = useState(null)
   const [melding, setMelding] = useState(null)
 
   useEffect(() => {
     if (loading) return
-    const waarde = Number(instellingen.montageMargeGram)
-    setGram(String(Number.isFinite(waarde) && waarde > 0 ? waarde : MONTAGE_MARGE_GRAM_STANDAARD))
-  }, [loading, instellingen.montageMargeGram])
+    const tabel = leesMontageMargeTabel(instellingen)
+    setStandaard(String(tabel.standaardGram))
+    setPerDiameter(Object.fromEntries(MONTAGE_DIAMETERS.map((d) => [d, String(tabel.perDiameter[d])])))
+  }, [loading, instellingen])
 
   async function opslaan(e) {
     e?.preventDefault()
     setFout(null)
     setMelding(null)
-    const n = Number(String(gram).trim().replace(',', '.'))
-    if (!(n > 0) || n > 100) {
-      setFout('Vul een foutmarge in tussen 0,1 en 100 gram.')
+    const standaardGram = leesGramVeld(standaard)
+    if (!(standaardGram > 0) || standaardGram > 200) {
+      setFout('Vul een standaardfoutmarge in tussen 0,1 en 200 gram.')
       return
+    }
+    const opgeslagen = {}
+    for (const d of MONTAGE_DIAMETERS) {
+      const n = leesGramVeld(perDiameter[d])
+      if (!(n > 0) || n > 200) {
+        setFout(`Vul voor diameter ${d} een foutmarge in tussen 0,1 en 200 gram.`)
+        return
+      }
+      opgeslagen[d] = Math.round(n * 10) / 10
     }
     setBezig(true)
     try {
-      const afgerond = Math.round(n * 10) / 10
-      await wijzigInstellingen({ montageMargeGram: afgerond }, profile?.naam || profile?.email)
-      setGram(String(afgerond))
-      setMelding(`Foutmarge opgeslagen: ± ${afgerond.toLocaleString('nl-NL')} g. Montage gebruikt dit meteen.`)
+      const standaardAfgerond = Math.round(standaardGram * 10) / 10
+      await wijzigInstellingen(
+        {
+          montageMargeStandaardGram: standaardAfgerond,
+          montageMargePerDiameter: opgeslagen,
+        },
+        profile?.naam || profile?.email
+      )
+      setStandaard(String(standaardAfgerond))
+      setPerDiameter(Object.fromEntries(MONTAGE_DIAMETERS.map((d) => [d, String(opgeslagen[d])])))
+      setMelding('Foutmarges opgeslagen. Montage gebruikt ze meteen.')
     } catch (err) {
       setFout(err.message)
     } finally {
@@ -149,30 +179,43 @@ function MontageMargeInstelling() {
 
   return (
     <div className="card card-pad" style={{ marginBottom: 20 }}>
-      <h2 style={{ marginTop: 0 }}>Montage foutmarge</h2>
+      <h2 style={{ marginTop: 0 }}>Montage foutmarge per diameter</h2>
       <p className="hint" style={{ marginTop: 0 }}>
-        Toegestane afwijking bij het wegen van een zakje. Standaard ±5 g, zodat één moertje van ~10 g nog
-        als te licht of te zwaar zichtbaar is. Lager = strenger; hoger = meer speelruimte.
+        Montage leest de diameter (15, 22, 28, 35 of 54) uit de omschrijving, het artikelnummer of de
+        afmetingen. Is die niet te herleiden, dan geldt de standaardmarge.
       </p>
       {fout && <div className="banner banner-danger">{fout}</div>}
       {melding && <div className="banner banner-info">{melding}</div>}
-      <form className="field-row" style={{ alignItems: 'flex-end' }} onSubmit={opslaan}>
-        <div className="field" style={{ maxWidth: 200 }}>
-          <label htmlFor="montage-marge">Foutmarge (gram)</label>
-          <input
-            id="montage-marge"
-            type="text"
-            inputMode="decimal"
-            value={gram}
-            onChange={(e) => setGram(e.target.value)}
-            disabled={bezig || loading}
-          />
+      <form onSubmit={opslaan}>
+        <div className="field-row" style={{ flexWrap: 'wrap', gap: 12 }}>
+          {MONTAGE_DIAMETERS.map((d) => (
+            <div className="field" key={d} style={{ maxWidth: 120 }}>
+              <label htmlFor={`montage-marge-${d}`}>Ø {d} mm (g)</label>
+              <input
+                id={`montage-marge-${d}`}
+                type="text"
+                inputMode="decimal"
+                value={perDiameter[d] ?? ''}
+                onChange={(e) => setPerDiameter((oud) => ({ ...oud, [d]: e.target.value }))}
+                disabled={bezig || loading}
+              />
+            </div>
+          ))}
+          <div className="field" style={{ maxWidth: 140 }}>
+            <label htmlFor="montage-marge-standaard">Standaard (g)</label>
+            <input
+              id="montage-marge-standaard"
+              type="text"
+              inputMode="decimal"
+              value={standaard}
+              onChange={(e) => setStandaard(e.target.value)}
+              disabled={bezig || loading}
+            />
+          </div>
         </div>
-        <div className="field" style={{ flex: 0 }}>
-          <button type="submit" className="btn btn-primary" disabled={bezig || loading}>
-            {bezig ? 'Opslaan…' : 'Opslaan'}
-          </button>
-        </div>
+        <button type="submit" className="btn btn-primary" disabled={bezig || loading}>
+          {bezig ? 'Opslaan…' : 'Opslaan'}
+        </button>
       </form>
     </div>
   )

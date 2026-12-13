@@ -93,19 +93,70 @@ export function montageGegevens({ artikel, voorschrift, labels, materiaal } = {}
   }
 }
 
-// Standaard foutmarge voor een zakje (±5 g): klein genoeg om 1 moertje (~10 g)
-// te zien, aanpasbaar via Administratie (instellingen/algemeen.montageMargeGram).
-export const MONTAGE_MARGE_GRAM_STANDAARD = 5
+// Foutmarge per diameter (mm) uit omschrijving/afmetingen. Aanpasbaar in
+// Administratie: instellingen/algemeen.montageMargePerDiameter +
+// montageMargeStandaardGram (als de diameter niet herleidbaar is).
+export const MONTAGE_DIAMETERS = ['15', '22', '28', '35', '54']
+export const MONTAGE_MARGE_PER_DIAMETER_STANDAARD = {
+  15: 10,
+  22: 20,
+  28: 30,
+  35: 40,
+  54: 50,
+}
+export const MONTAGE_MARGE_GRAM_STANDAARD = 30
 export const MONTAGE_MARGE_KG = MONTAGE_MARGE_GRAM_STANDAARD / 1000
 
-export function leesMontageMargeKg(instellingen) {
-  const gram = Number(instellingen?.montageMargeGram)
-  if (Number.isFinite(gram) && gram > 0) return gram / 1000
-  return MONTAGE_MARGE_KG
+export function leesMontageMargeTabel(instellingen) {
+  const standaardRaw = Number(instellingen?.montageMargeStandaardGram)
+  const standaardGram =
+    Number.isFinite(standaardRaw) && standaardRaw > 0 ? standaardRaw : MONTAGE_MARGE_GRAM_STANDAARD
+  const opgeslagen = instellingen?.montageMargePerDiameter || {}
+  const perDiameter = {}
+  for (const d of MONTAGE_DIAMETERS) {
+    const n = Number(opgeslagen[d])
+    perDiameter[d] =
+      Number.isFinite(n) && n > 0 ? n : MONTAGE_MARGE_PER_DIAMETER_STANDAARD[d] || standaardGram
+  }
+  return { standaardGram, perDiameter }
+}
+
+// Zoekt de maat (15/22/28/35/54) in artikelnummer, naam of afmetingen.
+export function diameterUitArtikel(artikel) {
+  const tekst = [artikel?.artikelnummer, artikel?.naam, artikel?.omschrijving]
+    .filter(Boolean)
+    .join(' ')
+  const bekend = new Set(MONTAGE_DIAMETERS)
+
+  const uitMm = tekst.match(/x\s*(\d+(?:[.,]\d+)?)\s*mm\b/i)
+  if (uitMm) {
+    const d = String(Math.round(Number(String(uitMm[1]).replace(',', '.'))))
+    if (bekend.has(d)) return d
+  }
+
+  const uitNummer = String(artikel?.artikelnummer || '').match(/-(\d+)\s*$/)
+  if (uitNummer && bekend.has(uitNummer[1])) return uitNummer[1]
+
+  for (const veld of [artikel?.breedte, artikel?.hoogte, artikel?.diepte]) {
+    if (veld == null || veld === '') continue
+    const d = String(Math.round(Number(veld)))
+    if (bekend.has(d)) return d
+  }
+
+  const gevonden = [...tekst.matchAll(/(?<![\d/,.])(15|22|28|35|54)(?![\d/,.])/g)].map((m) => m[1])
+  if (gevonden.length) return gevonden[gevonden.length - 1]
+  return null
+}
+
+export function leesMontageMargeKg(instellingen, artikel) {
+  const { standaardGram, perDiameter } = leesMontageMargeTabel(instellingen)
+  const diameter = diameterUitArtikel(artikel || {})
+  const gram = diameter && perDiameter[diameter] != null ? perDiameter[diameter] : standaardGram
+  return { kg: gram / 1000, gram, diameter }
 }
 
 // Aantal stuks in het zakje op de schaal. `doelStuks` mag lager zijn dan een
-// vol zakje (restzak). `margeKg` komt uit Administratie (standaard ±5 g).
+// vol zakje (restzak). `margeKg` hangt af van de diameter (Administratie).
 export function telZakje({ kg, tarraZak = 0, gewichtPerProduct, aantalPerZak, doelStuks, margeKg }) {
   const doel = doelStuks > 0 ? doelStuks : aantalPerZak
   const inhoud = kg - tarraZak

@@ -3,8 +3,8 @@ import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore'
 import { db } from '../firebase'
 
 // Instellingen voor de hele app (instellingen/algemeen): testfase (mail) en
-// montageMargeGram (foutmarge zakje in gram). Testfase: zolang aan, stuurt
-// verstuurMail alleen naar `testEmail` (zie functions/index.js).
+// montage-foutmarges per diameter. Testfase: zolang aan, stuurt verstuurMail
+// alleen naar `testEmail` (zie functions/index.js).
 export function useInstellingen() {
   const [instellingen, setInstellingen] = useState({})
   const [loading, setLoading] = useState(true)

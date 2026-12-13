@@ -219,7 +219,6 @@ export default function Montage() {
   const ranger = useRanger(platform)
   const { materiaal } = useVerpakkingsmateriaal()
   const { instellingen } = useInstellingen()
-  const margeKg = leesMontageMargeKg(instellingen)
   const { profile } = useAuth()
   const gebruiker = profile?.naam || profile?.email || ''
   const [term, setTerm] = useState('')
@@ -242,6 +241,8 @@ export default function Montage() {
   const invoer = useRef(null)
 
   const artikelnummer = artikel?.artikelnummer || ''
+  const margeInfo = leesMontageMargeKg(instellingen, artikel)
+  const margeKg = margeInfo.kg
   const compleet = Boolean(gegevens && gegevens.ontbreekt.length === 0)
   const inhouden = voortgang.inhouden || []
   const sessieActief = Boolean(artikel && (voortgang.dozen > 0 || inhouden.length > 0))
@@ -796,6 +797,14 @@ export default function Montage() {
               }
             />
             <Gegeven label="Gewicht per stuk" waarde={gewichtTekst(gegevens.gewichtPerProduct)} />
+            <Gegeven
+              label="Foutmarge"
+              waarde={
+                margeInfo.diameter
+                  ? `± ${margeInfo.gram} g (diameter ${margeInfo.diameter})`
+                  : `± ${margeInfo.gram} g (standaard)`
+              }
+            />
             <Gegeven label="Tarra zakje" waarde={gegevens.tarraZak == null ? null : gewichtTekst(gegevens.tarraZak)} />
             <Gegeven label="Tarra doos" waarde={gegevens.tarraDoos == null ? null : gewichtTekst(gegevens.tarraDoos)} />
           </div>
