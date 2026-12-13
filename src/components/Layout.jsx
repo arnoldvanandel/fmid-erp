@@ -54,7 +54,7 @@ const navItems = [
   { to: '/looproute', label: 'Looproute' },
 ]
 
-const adminNavItems = [{ to: '/gebruikers', label: 'Gebruikers' }]
+const adminNavItems = [{ to: '/gebruikers', label: 'Administratie' }]
 
 const GROEPEN_SLEUTEL = 'fmid-erp:menugroepen'
 

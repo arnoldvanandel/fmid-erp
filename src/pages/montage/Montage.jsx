@@ -17,10 +17,12 @@ import {
   schrijfVoortgang,
   soortZakLabel,
   stickerLocatie,
+  leesMontageMargeKg,
   telDoos,
   telZakje,
   zakGewicht,
 } from '../../lib/montage'
+import { useInstellingen } from '../../hooks/useInstellingen'
 import { useVerpakkingsmateriaal } from '../../lib/verpakkingsmateriaal'
 import { rangerOndersteund, useRanger } from '../../lib/useRanger'
 import { toonMeting } from '../../lib/rangerLezen'
@@ -92,7 +94,7 @@ function VoortgangBalk({ nu, doel, kleur }) {
   )
 }
 
-function beoordeel({ gegevens, fase, kg, stabiel, verbonden, gezien, tarraZak, doelStuks, inhouden, restDoos }) {
+function beoordeel({ gegevens, fase, kg, stabiel, verbonden, gezien, tarraZak, doelStuks, inhouden, restDoos, margeKg }) {
   if (!gegevens) return { kleur: '', kop: 'Scan een zakje of kies een artikel', stuksNu: 0, stuksDoel: 0 }
   if (gegevens.ontbreekt.length) {
     return { kleur: '', kop: 'Artikelgegevens zijn niet compleet', stuksNu: 0, stuksDoel: 0 }
@@ -114,7 +116,7 @@ function beoordeel({ gegevens, fase, kg, stabiel, verbonden, gezien, tarraZak, d
         stuksDoel: doel,
       }
     }
-    const t = telZakje({ kg, tarraZak, gewichtPerProduct, aantalPerZak, doelStuks: doel })
+    const t = telZakje({ kg, tarraZak, gewichtPerProduct, aantalPerZak, doelStuks: doel, margeKg })
     if (t.klopt) {
       if (!stabiel) {
         return { kleur: '', kop: `${t.aantal} stuks`, sub: 'Wacht tot de schaal stilstaat', stuksNu: t.aantal, stuksDoel: doel }
@@ -216,6 +218,8 @@ export default function Montage() {
   const [platform, setPlatform] = useState(leesPlatform)
   const ranger = useRanger(platform)
   const { materiaal } = useVerpakkingsmateriaal()
+  const { instellingen } = useInstellingen()
+  const margeKg = leesMontageMargeKg(instellingen)
   const { profile } = useAuth()
   const gebruiker = profile?.naam || profile?.email || ''
   const [term, setTerm] = useState('')
@@ -316,6 +320,7 @@ export default function Montage() {
         gewichtPerProduct,
         aantalPerZak,
         doelStuks: doel,
+        margeKg,
       }).klopt
     } else if (tarraDoos !== null) {
       const perZak = zakGewicht({ tarraZak, gewichtPerProduct, aantalPerZak })
@@ -351,7 +356,7 @@ export default function Montage() {
         setDoelStuks(aantalPerZak)
       }
     }
-  }, [compleet, gegevens, fase, kg, stabiel, gezien, tarraZak, doel, inhouden])
+  }, [compleet, gegevens, fase, kg, stabiel, gezien, tarraZak, doel, inhouden, margeKg])
 
   async function kies(e) {
     e?.preventDefault()
@@ -502,6 +507,7 @@ export default function Montage() {
     doelStuks: doel,
     inhouden,
     restDoos,
+    margeKg,
   })
   const zakkenPerDoos = compleet ? gegevens.zakkenPerDoos : 0
   const mistMateriaal = gegevens?.ontbreekt?.some(

@@ -5,6 +5,7 @@ import { useCollection } from '../../hooks/useCollection'
 import { db } from '../../firebase'
 import { useAuth } from '../../contexts/AuthContext'
 import { formatDate } from '../../lib/format'
+import { MONTAGE_MARGE_GRAM_STANDAARD } from '../../lib/montage'
 import { ROL_LABELS } from '../../lib/rollen'
 
 const ROL_BADGES = {
@@ -110,6 +111,73 @@ function TestfaseInstelling() {
   )
 }
 
+function MontageMargeInstelling() {
+  const { profile } = useAuth()
+  const { instellingen, loading } = useInstellingen()
+  const [gram, setGram] = useState(String(MONTAGE_MARGE_GRAM_STANDAARD))
+  const [bezig, setBezig] = useState(false)
+  const [fout, setFout] = useState(null)
+  const [melding, setMelding] = useState(null)
+
+  useEffect(() => {
+    if (loading) return
+    const waarde = Number(instellingen.montageMargeGram)
+    setGram(String(Number.isFinite(waarde) && waarde > 0 ? waarde : MONTAGE_MARGE_GRAM_STANDAARD))
+  }, [loading, instellingen.montageMargeGram])
+
+  async function opslaan(e) {
+    e?.preventDefault()
+    setFout(null)
+    setMelding(null)
+    const n = Number(String(gram).trim().replace(',', '.'))
+    if (!(n > 0) || n > 100) {
+      setFout('Vul een foutmarge in tussen 0,1 en 100 gram.')
+      return
+    }
+    setBezig(true)
+    try {
+      const afgerond = Math.round(n * 10) / 10
+      await wijzigInstellingen({ montageMargeGram: afgerond }, profile?.naam || profile?.email)
+      setGram(String(afgerond))
+      setMelding(`Foutmarge opgeslagen: ± ${afgerond.toLocaleString('nl-NL')} g. Montage gebruikt dit meteen.`)
+    } catch (err) {
+      setFout(err.message)
+    } finally {
+      setBezig(false)
+    }
+  }
+
+  return (
+    <div className="card card-pad" style={{ marginBottom: 20 }}>
+      <h2 style={{ marginTop: 0 }}>Montage foutmarge</h2>
+      <p className="hint" style={{ marginTop: 0 }}>
+        Toegestane afwijking bij het wegen van een zakje. Standaard ±5 g, zodat één moertje van ~10 g nog
+        als te licht of te zwaar zichtbaar is. Lager = strenger; hoger = meer speelruimte.
+      </p>
+      {fout && <div className="banner banner-danger">{fout}</div>}
+      {melding && <div className="banner banner-info">{melding}</div>}
+      <form className="field-row" style={{ alignItems: 'flex-end' }} onSubmit={opslaan}>
+        <div className="field" style={{ maxWidth: 200 }}>
+          <label htmlFor="montage-marge">Foutmarge (gram)</label>
+          <input
+            id="montage-marge"
+            type="text"
+            inputMode="decimal"
+            value={gram}
+            onChange={(e) => setGram(e.target.value)}
+            disabled={bezig || loading}
+          />
+        </div>
+        <div className="field" style={{ flex: 0 }}>
+          <button type="submit" className="btn btn-primary" disabled={bezig || loading}>
+            {bezig ? 'Opslaan…' : 'Opslaan'}
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
 export default function Gebruikersbeheer() {
   const { data: users, loading } = useCollection('users', { orderByField: 'email' })
   const { user: currentUser } = useAuth()
@@ -143,12 +211,13 @@ export default function Gebruikersbeheer() {
     <div className="content">
       <div className="page-header">
         <div>
-          <h1>Gebruikers</h1>
-          <div className="page-header-sub">Beheer wie toegang heeft en wie beheerder is</div>
+          <h1>Administratie</h1>
+          <div className="page-header-sub">Gebruikers, testfase en montage-instellingen</div>
         </div>
       </div>
 
       <TestfaseInstelling />
+      <MontageMargeInstelling />
 
       <div className="banner banner-info">
         Nieuwe collega's toevoegen doe je in de Firebase Console onder Authentication → Add user. Zodra
