@@ -7,7 +7,6 @@ import { haalArtikelOpNummer } from '../../lib/artikelZoeken'
 import Modal from '../../components/Modal'
 import { drukElementAf, haalPrintersOp, printerNaam } from '../../lib/labels'
 import { rangerOndersteund, useRanger } from '../../lib/useRanger'
-import { toonMeting } from '../../lib/rangerLezen'
 import {
   aantalInDoos,
   fotoSleutel,
@@ -376,7 +375,7 @@ export default function VerpakkenDoos() {
             <span className="hint">Huidig gewicht doos</span>
             {ranger.verbonden ? (
               <strong>
-                {ranger.meting ? toonMeting(ranger.meting.weergave) : '—'}
+                {ranger.meting?.kg != null ? getal(ranger.meting.kg) : '—'}
                 {ranger.meting && !ranger.meting.stabiel ? (
                   <span className="badge badge-warning" style={{ marginLeft: 8 }}>
                     beweegt
