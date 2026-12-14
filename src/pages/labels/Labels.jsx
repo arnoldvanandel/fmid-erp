@@ -401,8 +401,10 @@ export default function Labels() {
                     ))}
                   </select>
                   <div className="hint">
-                    ANBO-labels gaan dan rechtstreeks naar de Toshiba op voorgedrukte ANBO-etiketten (±6 seconden per
-                    label). Andere labels blijven naar de labelprinter hierboven gaan.
+                    ANBO-labels gaan rechtstreeks over de seriële poort naar de Toshiba (±6 seconden per label). Daarvoor
+                    moet op deze pc de labelprinter-service draaien (start automatisch na inloggen als je
+                    labelprinter-autostart-installeren.cmd eenmaal hebt uitgevoerd). Andere labels blijven naar de
+                    printer hierboven gaan.
                   </div>
                 </div>
               )}

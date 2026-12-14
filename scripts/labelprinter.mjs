@@ -6,9 +6,9 @@
 // Autostart na inloggen: labelprinter-autostart-installeren.cmd (eenmalig)
 // Luistert alleen op deze pc: http://127.0.0.1:8791
 //
-// Toshiba B-472: als er geen Windows-TPCL-driver is, verschijnt
-// "Toshiba B-472 (COM…)". PNG gaat via toshiba-com-print.py als LC-lijnen
-// (SG geeft SG ERROR op deze printer). Media 100×100, gap 5 mm, lint+sensor.
+// Toshiba B-472: "Toshiba B-472 (COM…)" gaat over RS-232 in Node (geen Python).
+// ANBO (klassiek) → toshiba-label.mjs; andere Toshiba-PNG's → toshiba-png.mjs.
+// Media 100×100, gap 5 mm, lint+sensor.
 
 import { createServer } from 'node:http'
 import { spawn } from 'node:child_process'
@@ -16,14 +16,15 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { SerialPort } from 'serialport'
+import { drukKlassiek } from './toshiba-label.mjs'
+import { drukPng } from './toshiba-png.mjs'
 
 const POORT = 8791
 const HOST = '127.0.0.1'
 const TOSHIBA_PREFIX = 'Toshiba B-472 (COM'
 const SCRIPT_MAP = dirname(fileURLToPath(import.meta.url))
-const TOSHIBA_PRINT = join(SCRIPT_MAP, 'toshiba-com-print.py')
-const TOSHIBA_LABEL = join(SCRIPT_MAP, 'toshiba-label.py')
-// Labelfamilies die toshiba-label.py met printerletters kan afdrukken.
+// Labelfamilies die rechtstreeks uit labelgegevens naar de Toshiba gaan.
 const SNELLE_FAMILIES = new Set(['klassiek'])
 
 function instellingPad() {
@@ -126,30 +127,55 @@ async function windowsPrinters() {
 }
 
 async function serielePoorten() {
-  const uit = await powershell(
-    `[System.IO.Ports.SerialPort]::GetPortNames() | ConvertTo-Json -Compress`
-  )
-  if (!uit) return []
-  const data = JSON.parse(uit)
-  return (Array.isArray(data) ? data : [data]).filter(Boolean)
+  try {
+    const lijst = await SerialPort.list()
+    return lijst.map((p) => p.path).filter((p) => /^COM\d+$/i.test(p))
+  } catch {
+    try {
+      const uit = await powershell(
+        `[System.IO.Ports.SerialPort]::GetPortNames() | ConvertTo-Json -Compress`
+      )
+      if (!uit) return []
+      const data = JSON.parse(uit)
+      return (Array.isArray(data) ? data : [data]).filter(Boolean)
+    } catch {
+      return []
+    }
+  }
+}
+
+/** USB-serieel komt soms pas seconden na inloggen. Wacht op de ingestelde COM. */
+async function wachtOpCom(gewenst, maxMs = 45000) {
+  const doel = String(gewenst || '').toUpperCase()
+  const t0 = Date.now()
+  let laatste = []
+  while (Date.now() - t0 < maxMs) {
+    laatste = await serielePoorten()
+    if (!doel) return laatste
+    if (laatste.some((c) => c.toUpperCase() === doel)) return laatste
+    await new Promise((r) => setTimeout(r, 1000))
+  }
+  return laatste
 }
 
 async function printers() {
-  const [win, coms, config] = await Promise.all([
-    windowsPrinters(),
-    serielePoorten(),
-    leesConfig(),
-  ])
-  const voorkeur = String(config.comPort || 'COM5').toUpperCase()
+  const [win, config] = await Promise.all([windowsPrinters(), leesConfig()])
+  const voorkeur = String(
+    config.comPort || (config.anboPrinter && comUitNaam(config.anboPrinter)) || ''
+  ).toUpperCase()
+  const coms = await serielePoorten()
   const toshiba = []
-  const gekozen = coms.find((c) => c.toUpperCase() === voorkeur) || coms.find((c) => /^COM\d+$/i.test(c))
-  // Alleen USB-serialachtige poorten tonen (geen Bluetooth COM20+ als enige optie).
+  // Alleen USB-serialachtige poorten (COM1–COM19). Bluetooth is vaak COM20+.
   const kandidaten = coms.filter((c) => {
     const n = Number(String(c).replace(/COM/i, ''))
     return n > 0 && n < 20
   })
-  for (const com of kandidaten.length ? kandidaten : gekozen ? [gekozen] : []) {
+  for (const com of kandidaten) {
     toshiba.push(toshibaNaam(com))
+  }
+  // Ingestelde ANBO-COM tonen ook als de adapter nog niet is gezien (na herstart).
+  if (voorkeur && !toshiba.some((n) => comUitNaam(n).toUpperCase() === voorkeur)) {
+    toshiba.unshift(toshibaNaam(voorkeur))
   }
   return [...toshiba, ...win]
 }
@@ -231,86 +257,51 @@ Remove-Item -Force $tmp -ErrorAction SilentlyContinue
   })
 }
 
-function pythonPad() {
-  return process.env.FMID_PYTHON || 'python'
-}
-
-function runPython(args) {
-  return new Promise((resolve, reject) => {
-    const kind = spawn(pythonPad(), args, { windowsHide: true })
-    let uit = ''
-    let fout = ''
-    kind.stdout.on('data', (b) => {
-      uit += b
-    })
-    kind.stderr.on('data', (b) => {
-      fout += b
-    })
-    kind.on('error', reject)
-    kind.on('close', (code) => {
-      if (code === 0) resolve((uit || fout).trim())
-      else {
-        const tekst = (fout || uit).trim()
-        console.error(tekst || `Python stopte met code ${code}`)
-        if (/Access is denied|PermissionError|could not open port/i.test(tekst)) {
-          reject(
-            new Error(
-              'COM-poort bezet (vaak door Windows-printer "Toshiba B-472 TEC"). Kies in Labels die Windows-printer i.p.v. "Toshiba B-472 (COM5)".'
-            )
-          )
-        } else {
-          reject(new Error(korteFout(tekst, code)))
-        }
-      }
-    })
-  })
+function comFout(e) {
+  const tekst = String(e?.message || e || '')
+  if (/Access denied|cannot open|busy|ENOENT|File not found|Unknown error code 31/i.test(tekst)) {
+    return new Error(
+      'COM-poort niet bereikbaar (stekker, COM-nummer, of bezet door Windows-printer "Toshiba B-472 TEC"). Kies Toshiba B-472 (COMx) in Labels.'
+    )
+  }
+  return e instanceof Error ? e : new Error(tekst || 'Afdrukken mislukt')
 }
 
 // PNG → LC-lijnen over RS-232 (SG faalt met SG ERROR op deze B-472).
 async function drukAfToshibaCom({ printer, copies, pngPad, widthMm, heightMm }) {
-  const com = comUitNaam(printer) || (await leesConfig()).comPort || 'COM5'
-  const n = Math.min(500, Math.max(1, Number(copies) || 1))
-  const wMm = Number(widthMm) || 96
-  const hMm = Number(heightMm) || 98
   const cfg = await leesConfig()
-  const baud = String(cfg.baud || 9600)
-  const stap = String(cfg.stap || 2) // 1=scherp, 2=normaal, 3=snel
-  const uit = await runPython([
-    TOSHIBA_PRINT,
-    '--com',
-    com,
-    '--png',
-    pngPad,
-    '--copies',
-    String(n),
-    '--width-mm',
-    String(wMm),
-    '--height-mm',
-    String(hMm),
-    '--baud',
-    baud,
-    '--stap',
-    stap,
-  ])
-  if (uit) console.log(uit)
-  await schrijfInstelling(printer, { comPort: com, baud: Number(baud), stap: Number(stap) })
+  const com = comUitNaam(printer) || cfg.comPort || 'COM5'
+  const baud = Number(cfg.baud || 19200)
+  const stap = Number(cfg.stap || 2)
+  try {
+    const uit = await drukPng({
+      pngPad,
+      com,
+      baud,
+      copies,
+      widthMm,
+      heightMm,
+      stap,
+    })
+    console.log(`ok job=${uit.job}B copies=${uit.copies} baud=${baud} send=${(uit.ms / 1000).toFixed(1)}s`)
+  } catch (e) {
+    throw comFout(e)
+  }
+  await schrijfInstelling(printer, { comPort: com, baud, stap })
 }
 
 // Label als gegevens → printerletters + lijnen over RS-232 (enkele seconden per label).
 async function drukAfToshibaSnel({ printer, copies, label }) {
   const cfg = await leesConfig()
   const com = comUitNaam(printer) || cfg.comPort || 'COM5'
-  const n = Math.min(500, Math.max(1, Number(copies) || 1))
-  const baud = String(cfg.baud || 19200)
-  const map = await mkdtemp(join(tmpdir(), 'fmid-label-'))
-  const bestand = join(map, 'label.json')
+  const baud = Number(cfg.baud || 19200)
   try {
-    await writeFile(bestand, JSON.stringify(label), 'utf8')
-    const uit = await runPython([TOSHIBA_LABEL, '--json', bestand, '--com', com, '--baud', baud, '--copies', String(n)])
-    if (uit) console.log(uit)
-  } finally {
-    await rm(map, { recursive: true, force: true })
+    const uit = await drukKlassiek({ label, com, baud, copies })
+    console.log(`ok job=${uit.job}B copies=${uit.copies} baud=${uit.baud} send=${(uit.ms / 1000).toFixed(1)}s`)
+  } catch (e) {
+    throw comFout(e)
   }
+  await schrijfConfig({ comPort: com, baud, anboPrinter: isToshibaCom(printer) ? printer : cfg.anboPrinter || '' })
 }
 
 async function drukAf({ printer, copies, pngBase64, widthMm, heightMm, label, familie }) {
@@ -387,9 +378,16 @@ const server = createServer(async (req, res) => {
       const naam = String(body.printer || '').trim()
       if (naam) {
         if (!isToshiba(naam)) throw new Error('Kies voor ANBO-labels een Toshiba B-472')
-        if (!(await printers()).includes(naam)) throw new Error(`Printer niet gevonden op deze pc: ${naam}`)
+        // COM-poort mag nog even ontbreken na herstart; naam Toshiba B-472 (COMx) is genoeg.
+        if (!isToshibaCom(naam) && !(await printers()).includes(naam)) {
+          throw new Error(`Printer niet gevonden op deze pc: ${naam}`)
+        }
       }
-      await schrijfConfig({ anboPrinter: naam, ...(isToshibaCom(naam) ? { comPort: comUitNaam(naam) } : {}) })
+      await schrijfConfig({
+        anboPrinter: naam,
+        baud: Number((await leesConfig()).baud) || 19200,
+        ...(isToshibaCom(naam) ? { comPort: comUitNaam(naam) } : {}),
+      })
       stuur(res, 200, { anboPrinter: naam })
       return
     }
@@ -429,9 +427,29 @@ server.on('error', (e) => {
   console.error(e)
   process.exit(1)
 })
-server.listen(POORT, HOST, () => {
-  console.log(`Labelprinter luistert op http://${HOST}:${POORT}`)
-  console.log('Laat dit venster open zolang je labels afdrukt.')
+async function start() {
+  const cfg = await leesConfig()
+  const voorkeur = String(cfg.comPort || (cfg.anboPrinter && comUitNaam(cfg.anboPrinter)) || '').toUpperCase()
+  if (voorkeur) {
+    // Na Autostart langer wachten: USB-COM komt vaak pas seconden na inloggen.
+    const maxMs = process.env.FMID_AUTOSTART === '1' ? 45000 : 3000
+    console.log(`Controleren op ${voorkeur}…`)
+    const coms = await wachtOpCom(voorkeur, maxMs)
+    if (coms.some((c) => c.toUpperCase() === voorkeur)) {
+      console.log(`${voorkeur} gevonden.`)
+    } else {
+      console.log(`${voorkeur} nog niet gezien. Beschikbaar: ${coms.filter((c) => Number(c.replace(/\D/g, '')) < 20).join(', ') || '(geen)'}. Doorgaan.`)
+    }
+  }
+  server.listen(POORT, HOST, () => {
+    console.log(`Labelprinter luistert op http://${HOST}:${POORT}`)
+    console.log('Start automatisch na inloggen: scripts\\labelprinter-autostart-installeren.cmd')
+  })
+}
+
+start().catch((e) => {
+  console.error(e)
+  process.exit(1)
 })
 
 process.on('uncaughtException', (e) => {

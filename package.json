@@ -1,7 +1,7 @@
 {
   "name": "fmid-erp",
   "private": true,
-  "version": "0.6.104",
+  "version": "0.6.105",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -25,7 +25,9 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.27.0",
-    "read-excel-file": "^9.3.20"
+    "read-excel-file": "^9.3.20",
+    "serialport": "^13.0.0",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.2",

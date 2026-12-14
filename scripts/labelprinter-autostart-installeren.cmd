@@ -1,22 +1,31 @@
 @echo off
 setlocal
-cd /d "%~dp0"
+cd /d "%~dp0\.."
 
 where node >nul 2>&1
 if errorlevel 1 (
   echo Node.js niet gevonden. Installeer de LTS-versie van https://nodejs.org
+  echo Vink "Add to PATH" aan. Herstart daarna deze installatie.
   pause
   exit /b 1
 )
 
 if not exist "%~dp0labelprinter.mjs" (
-  echo labelprinter.mjs ontbreekt in deze map.
+  echo labelprinter.mjs ontbreekt in scripts\
   pause
   exit /b 1
 )
 
 if not exist "%~dp0labelprinter-achtergrond.vbs" (
-  echo labelprinter-achtergrond.vbs ontbreekt in deze map.
+  echo labelprinter-achtergrond.vbs ontbreekt.
+  pause
+  exit /b 1
+)
+
+echo Pakketten controleren (serialport, sharp)...
+call npm install --omit=dev
+if errorlevel 1 (
+  echo npm install mislukt.
   pause
   exit /b 1
 )
@@ -34,6 +43,10 @@ echo Logbestand: %LOCALAPPDATA%\FMID\labelprinter.log
 echo.
 echo Start hem nu ook meteen op de achtergrond...
 wscript.exe "%~dp0labelprinter-achtergrond.vbs"
+timeout /t 3 /nobreak >nul
+echo.
+echo Test in Chrome: Labels openen, printers zoeken.
+echo ANBO-printer kiezen: Toshiba B-472 (COM3) of de COM die in Apparaatbeheer staat.
 echo.
 echo Uitzetten later: labelprinter-autostart-uitzetten.cmd
 pause
