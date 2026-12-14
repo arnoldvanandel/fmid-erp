@@ -3,7 +3,6 @@ import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
-import { code128Modules } from '../src/lib/code128.js'
 import { esc, stuurJob } from './toshiba-com.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -23,7 +22,6 @@ const KOLOM_EXTRA_X = 11.0
 const KLEIN_VERGROTING = '1,15'
 const KLEIN_MM = 1.6 * 1.5
 const GROOT_MM = 3.0
-const BARCODE_MM = (81.0 * 198) / 178
 const DENSITY = 7
 const TEKENING_DREMPEL = 120
 
@@ -100,26 +98,33 @@ class Job {
   }
 }
 
-function streepjescode(job, waarde, x0, top, breedte, hoogte) {
-  const mods = code128Modules(waarde)
-  const totaal = mods.reduce((s, m) => s + m.w, 0)
-  const module = breedte / totaal
-  let x = x0
-  for (const m of mods) {
-    const bw = m.w * module
-    if (m.bar) {
-      let links = x
-      let rest = bw
-      while (rest > 0.01) {
-        const stuk = Math.min(0.9, rest)
-        const mid = links + stuk / 2
-        job.lijn(mid, top, mid, top + hoogte, Math.round(stuk * 10))
-        links += stuk
-        rest -= stuk
-      }
-    }
-    x += bw
+// Printereigen Code 128 (XB/RB): streepbreedtes vallen precies op de 8 dots/mm
+// van de kop. Zelf getekende LC-lijnen (0,1 mm) gaven ongelijke strepen die de
+// scanner niet las.
+const BARCODE_MODULE_DOTS = 8
+// Gemeten op de B-472: 13 cijfers bij 5 dots = 47 mm breed (123 modules).
+const MM_PER_MODULE_DOT = 47 / (123 * 5)
+
+function code128ModulesAuto(waarde) {
+  if (/^\d+$/.test(waarde)) {
+    const paren = Math.floor(waarde.length / 2)
+    const oneven = waarde.length % 2
+    return 11 + paren * 11 + oneven * 22 + 11 + 13
   }
+  return 11 + waarde.length * 11 + 11 + 13
+}
+
+function streepjescode(job, waarde, midden, top, hoogte) {
+  const breedte = code128ModulesAuto(waarde) * BARCODE_MODULE_DOTS * MM_PER_MODULE_DOT
+  const x = d01(midden - breedte / 2)
+  const y = d01(top)
+  const h = Math.max(1, Math.min(1000, Math.round(hoogte * 10)))
+  job.delen.push(
+    esc(
+      `XB00;${String(x).padStart(4, '0')},${String(y).padStart(4, '0')},9,3,${String(BARCODE_MODULE_DOTS).padStart(2, '0')},0,${String(h).padStart(4, '0')},+0000000000,000,0,00`
+    ),
+    esc(`RB00;${waarde}`)
+  )
 }
 
 async function tekening(job, pad, x0, top, breedte, hoogte) {
@@ -205,7 +210,7 @@ async function bouwKlassiek(label) {
   job.lijn(ox + 6, Y[14] + 1.6 + oy, ox + 90, Y[14] + 1.6 + oy, 2)
   const barcode = schoon(label.barcode)
   if (barcode) {
-    streepjescode(job, barcode, ox + (92 - BARCODE_MM) / 2, Y[15] + 0.3 + oy, BARCODE_MM, Y[16] - Y[15] - 1.0)
+    streepjescode(job, barcode, ox + 46, Y[15] + 0.3 + oy, Y[16] - Y[15] - 1.0)
   }
   job.lijn(ox + 6, Y[16] + 3.4 + oy, ox + 90, Y[16] + 3.4 + oy, 2)
   if (barcode) {

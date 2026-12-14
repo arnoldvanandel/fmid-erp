@@ -10,7 +10,7 @@ const label = {
   artNr: 'A108',
   aantal: '25',
   foto: 'A108.jpg',
-  barcode: '8712345678901',
+  barcode: '8718104170902',
   nl1: 'Proeflabel',
   nl2: 'FMID labelprinter',
   en1: 'Test label',
