@@ -57,7 +57,17 @@ export default function Labels() {
   const label = labels[labelIndex] || null
   const datum = label ? labelDatum(label.soort) : ''
   const kopieen = Math.min(500, Math.max(1, Number(aantal) || 1))
-  const toshibaPrinters = printers.filter((naam) => /Toshiba B-472/i.test(naam))
+  // Gedetecteerde COMs + vaste keuzes (COM5 e.d.), zodat de ANBO-optie altijd
+  // zichtbaar is ook als de USB-adapter net na herstart nog niet gezien is.
+  const toshibaPrinters = (() => {
+    const gezien = printers.filter((naam) => /Toshiba B-472 \(COM\d+\)/i.test(naam))
+    const vast = []
+    for (let n = 1; n <= 15; n++) {
+      const naam = `Toshiba B-472 (COM${n})`
+      if (!gezien.includes(naam)) vast.push(naam)
+    }
+    return [...gezien, ...vast]
+  })()
 
   useEffect(() => {
     let weg = false
@@ -381,7 +391,7 @@ export default function Labels() {
               {service === 'klaar' && !vast && (
                 <p className="hint">Kies de labelprinter en zet die vast. De keuze geldt alleen voor deze computer.</p>
               )}
-              {service === 'klaar' && (toshibaPrinters.length > 0 || anboPrinter) && (
+              {service === 'klaar' && (
                 <div className="field" style={{ marginTop: 12, marginBottom: 0 }}>
                   <label htmlFor="label-anbo-printer">Printer voor ANBO-labels</label>
                   <select
