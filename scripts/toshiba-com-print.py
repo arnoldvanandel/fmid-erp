@@ -43,6 +43,9 @@ def cache_map() -> Path:
 def schrijf_met_flow(ser: serial.Serial, data: bytes, chunk: int = 512) -> None:
     i = 0
     gepauzeerd = False
+    # Brug 6↔20 zit vaak alleen op de printer-DB25: de PC ziet DSR dan altijd
+    # False. Alleen op DSR wachten als die bij start al High is (volle kabel).
+    wacht_op_dsr = bool(ser.dsr)
     while i < len(data):
         if ser.in_waiting:
             buf = ser.read(ser.in_waiting)
@@ -50,7 +53,7 @@ def schrijf_met_flow(ser: serial.Serial, data: bytes, chunk: int = 512) -> None:
                 gepauzeerd = True
             if 0x11 in buf:
                 gepauzeerd = False
-        if gepauzeerd or ser.dsr is False:
+        if gepauzeerd or (wacht_op_dsr and not ser.dsr):
             time.sleep(0.02)
             continue
         n = min(chunk, len(data) - i)

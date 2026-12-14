@@ -195,7 +195,7 @@ function Rij({ grid, n, children }) {
   return <tr style={{ height: mm(y[n] - y[n - 1]) }}>{children}</tr>
 }
 
-function Klassiek({ label, foto }) {
+function Klassiek({ label, foto, datum }) {
   const { x, y } = KLAS
   const regels = [label.nl1, label.nl2, label.en1, label.en2, label.de1, label.de2]
   const koppen = [
@@ -221,6 +221,9 @@ function Klassiek({ label, foto }) {
         </span>
       ))}
       <FotoAbs src={foto} x={x[1] + 3.79} y={fotoY} w={25.76} h={y[13] + 0.88 - fotoY} />
+      <Vlak x={x[1] + 3.79} y={y[13] + 1.0} w={25.76} h={y[14] - y[13] + 0.4} size={7}>
+        BN {String(datum || '').replace('/', '-')}
+      </Vlak>
       {regels.map((regel, i) => (
         <Vlak key={i} x={x[3]} y={y[8 + i]} w={x[5] - x[3]} h={y[9 + i] - y[8 + i]} size={8}>
           {regel}
@@ -598,7 +601,7 @@ export const LabelVel = forwardRef(function LabelVel({ label, datum }, ref) {
       className={`etiket etiket-${familie}`}
       style={{ width: mm(LABEL_MAAT.breedteMm), height: mm(LABEL_MAAT.hoogteMm) }}
     >
-      {familie === 'klassiek' && <Klassiek label={label} foto={foto} />}
+      {familie === 'klassiek' && <Klassiek label={label} foto={foto} datum={wanneer} />}
       {familie === 'pcc' && <Pcc label={label} foto={foto} datum={wanneer} />}
       {familie === 'bonfix' && <Bonfix label={label} foto={foto} />}
       {familie === 'zeh' && <Zeh label={label} />}

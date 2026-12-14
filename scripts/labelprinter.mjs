@@ -22,6 +22,9 @@ const HOST = '127.0.0.1'
 const TOSHIBA_PREFIX = 'Toshiba B-472 (COM'
 const SCRIPT_MAP = dirname(fileURLToPath(import.meta.url))
 const TOSHIBA_PRINT = join(SCRIPT_MAP, 'toshiba-com-print.py')
+const TOSHIBA_LABEL = join(SCRIPT_MAP, 'toshiba-label.py')
+// Labelfamilies die toshiba-label.py met printerletters kan afdrukken.
+const SNELLE_FAMILIES = new Set(['klassiek'])
 
 function instellingPad() {
   const basis = process.env.LOCALAPPDATA || join(process.env.USERPROFILE || '', 'AppData', 'Local')
@@ -50,6 +53,17 @@ async function schrijfInstelling(printer, extra = {}) {
     JSON.stringify({ ...huidig, ...extra, printer }, null, 2),
     'utf8'
   )
+}
+
+async function schrijfConfig(extra) {
+  const pad = instellingPad()
+  const huidig = await leesConfig()
+  await mkdir(join(pad, '..'), { recursive: true })
+  await writeFile(pad, JSON.stringify({ ...huidig, ...extra }, null, 2), 'utf8')
+}
+
+function isToshiba(naam) {
+  return /Toshiba B-472/i.test(String(naam || ''))
 }
 
 function isToshibaCom(naam) {
@@ -282,10 +296,31 @@ async function drukAfToshibaCom({ printer, copies, pngPad, widthMm, heightMm }) 
   await schrijfInstelling(printer, { comPort: com, baud: Number(baud), stap: Number(stap) })
 }
 
-async function drukAf({ printer, copies, pngBase64, widthMm, heightMm }) {
+// Label als gegevens → printerletters + lijnen over RS-232 (enkele seconden per label).
+async function drukAfToshibaSnel({ printer, copies, label }) {
+  const cfg = await leesConfig()
+  const com = comUitNaam(printer) || cfg.comPort || 'COM5'
+  const n = Math.min(500, Math.max(1, Number(copies) || 1))
+  const baud = String(cfg.baud || 19200)
+  const map = await mkdtemp(join(tmpdir(), 'fmid-label-'))
+  const bestand = join(map, 'label.json')
+  try {
+    await writeFile(bestand, JSON.stringify(label), 'utf8')
+    const uit = await runPython([TOSHIBA_LABEL, '--json', bestand, '--com', com, '--baud', baud, '--copies', String(n)])
+    if (uit) console.log(uit)
+  } finally {
+    await rm(map, { recursive: true, force: true })
+  }
+}
+
+async function drukAf({ printer, copies, pngBase64, widthMm, heightMm, label, familie }) {
   const gekozen = String(printer || '').trim() || (await leesInstelling())
   if (!gekozen) throw new Error('Geen printer vastgezet op deze pc')
   printer = gekozen
+  if (label && SNELLE_FAMILIES.has(familie) && isToshiba(printer)) {
+    await drukAfToshibaSnel({ printer, copies, label })
+    return
+  }
   const map = await mkdtemp(join(tmpdir(), 'fmid-label-'))
   const bestand = join(map, 'label.png')
   try {
@@ -339,7 +374,23 @@ const server = createServer(async (req, res) => {
   }
   try {
     if (req.method === 'GET' && req.url.startsWith('/printers')) {
-      stuur(res, 200, { printers: await printers(), printer: await leesInstelling() })
+      const cfg = await leesConfig()
+      stuur(res, 200, {
+        printers: await printers(),
+        printer: String(cfg.printer || '').trim(),
+        anboPrinter: String(cfg.anboPrinter || '').trim(),
+      })
+      return
+    }
+    if (req.method === 'POST' && req.url.startsWith('/anbo-printer')) {
+      const body = JSON.parse((await leesBody(req)) || '{}')
+      const naam = String(body.printer || '').trim()
+      if (naam) {
+        if (!isToshiba(naam)) throw new Error('Kies voor ANBO-labels een Toshiba B-472')
+        if (!(await printers()).includes(naam)) throw new Error(`Printer niet gevonden op deze pc: ${naam}`)
+      }
+      await schrijfConfig({ anboPrinter: naam, ...(isToshibaCom(naam) ? { comPort: comUitNaam(naam) } : {}) })
+      stuur(res, 200, { anboPrinter: naam })
       return
     }
     if (req.method === 'POST' && req.url.startsWith('/instelling')) {

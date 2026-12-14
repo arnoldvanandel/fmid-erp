@@ -211,7 +211,23 @@ export async function haalPrintersOp() {
   const res = await labelprinterFetch('/printers')
   if (!res.ok) throw new Error('Labelprinter niet bereikbaar')
   const data = await res.json()
-  return { printers: data.printers || [], printer: String(data.printer || '').trim() }
+  return {
+    printers: data.printers || [],
+    printer: String(data.printer || '').trim(),
+    anboPrinter: String(data.anboPrinter || '').trim(),
+  }
+}
+
+// Aparte printer voor ANBO-labels (Toshiba B-472); leeg = gewone labelprinter.
+export async function zetAnboPrinter(printer) {
+  const res = await labelprinterFetch('/anbo-printer', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ printer }),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.fout || 'Printer voor ANBO-labels opslaan mislukt')
+  return data.anboPrinter || ''
 }
 
 export async function zetPrinterVast(printer) {
@@ -226,11 +242,11 @@ export async function zetPrinterVast(printer) {
   return data.printer || printer
 }
 
-export async function drukAfOpPrinter({ printer, copies, pngBase64, widthMm, heightMm }) {
+export async function drukAfOpPrinter({ printer, copies, pngBase64, widthMm, heightMm, label, familie }) {
   const res = await labelprinterFetch('/print', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ printer, copies, pngBase64, widthMm, heightMm }),
+    body: JSON.stringify({ printer, copies, pngBase64, widthMm, heightMm, label, familie }),
   })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data.fout || 'Afdrukken mislukt')
@@ -238,7 +254,9 @@ export async function drukAfOpPrinter({ printer, copies, pngBase64, widthMm, hei
 }
 
 // Maakt een afbeelding van het label op het scherm en stuurt die naar de printer.
-export async function drukElementAf(element, { printer, copies }) {
+// Met `label` erbij kan de labelprinter het (bijv. op de Toshiba) ook rechtstreeks
+// uit de gegevens opbouwen; de afbeelding blijft de terugval.
+export async function drukElementAf(element, { printer, copies, label }) {
   const { default: html2canvas } = await import('html2canvas')
   const canvas = await html2canvas(element, { scale: 3, backgroundColor: '#ffffff', useCORS: true })
   const verschuivingPx = Math.round(canvas.width * (AFDRUK_VERSCHUIVING_MM / LABEL_MAAT.breedteMm))
@@ -255,5 +273,7 @@ export async function drukElementAf(element, { printer, copies }) {
     pngBase64: vel.toDataURL('image/png').split(',')[1],
     widthMm: LABEL_MAAT.breedteMm,
     heightMm: LABEL_MAAT.hoogteMm,
+    label: label || undefined,
+    familie: label ? familieVan(label.soort) : undefined,
   })
 }

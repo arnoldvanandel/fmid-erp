@@ -9,6 +9,7 @@ import {
   artikelenVoorKlant,
   bewaarPrinterNaam,
   drukElementAf,
+  familieVan,
   haalPrintersOp,
   klantVanSoort,
   loopbackStatus,
@@ -17,6 +18,7 @@ import {
   locatieUrl,
   printerNaam,
   verpakkingVan,
+  zetAnboPrinter,
   zetPrinterVast,
   zoekLabelgegevens,
 } from '../../lib/labels'
@@ -37,6 +39,8 @@ export default function Labels() {
   const [vast, setVast] = useState('')
   const [wijzigen, setWijzigen] = useState(false)
   const [printers, setPrinters] = useState([])
+  const [anboPrinter, setAnboPrinter] = useState('')
+  const [bezigAnbo, setBezigAnbo] = useState(false)
   const [service, setService] = useState('bezig')
   const [bezigVast, setBezigVast] = useState(false)
   const [bezig, setBezig] = useState(false)
@@ -53,6 +57,7 @@ export default function Labels() {
   const label = labels[labelIndex] || null
   const datum = label ? labelDatum(label.soort) : ''
   const kopieen = Math.min(500, Math.max(1, Number(aantal) || 1))
+  const toshibaPrinters = printers.filter((naam) => /Toshiba B-472/i.test(naam))
 
   useEffect(() => {
     let weg = false
@@ -68,8 +73,9 @@ export default function Labels() {
     }
   }, [])
 
-  function pasPrintersToe({ printers: lijst, printer: opgeslagen }) {
+  function pasPrintersToe({ printers: lijst, printer: opgeslagen, anboPrinter: anbo }) {
     setPrinters(lijst)
+    setAnboPrinter(anbo || '')
     setService('klaar')
     if (opgeslagen) {
       setPrinter(opgeslagen)
@@ -148,6 +154,25 @@ export default function Labels() {
       setFout(err.message)
     } finally {
       setBezigVast(false)
+    }
+  }
+
+  async function kiesAnboPrinter(naam) {
+    setBezigAnbo(true)
+    setFout(null)
+    setMelding(null)
+    try {
+      const opgeslagen = await zetAnboPrinter(naam)
+      setAnboPrinter(opgeslagen)
+      setMelding(
+        opgeslagen
+          ? `ANBO-labels gaan op deze pc naar ${opgeslagen}.`
+          : 'ANBO-labels gaan weer naar de gewone labelprinter.'
+      )
+    } catch (err) {
+      setFout(err.message)
+    } finally {
+      setBezigAnbo(false)
     }
   }
 
@@ -234,7 +259,7 @@ export default function Labels() {
 
   async function afdrukken() {
     if (!label) return
-    const doel = vast || printer
+    const doel = (familieVan(label.soort) === 'klassiek' && anboPrinter) || vast || printer
     setFout(null)
     setMelding(null)
     if (!doel) {
@@ -248,7 +273,7 @@ export default function Labels() {
     if (service === 'klaar' && doel) {
       setBezigPrint(true)
       try {
-        await drukElementAf(voorbeeld.current, { printer: doel, copies: kopieen })
+        await drukElementAf(voorbeeld.current, { printer: doel, copies: kopieen, label })
         setMelding(`${kopieen} label${kopieen === 1 ? '' : 's'} naar ${doel} gestuurd.`)
       } catch (err) {
         setFout(err.message)
@@ -355,6 +380,31 @@ export default function Labels() {
               )}
               {service === 'klaar' && !vast && (
                 <p className="hint">Kies de labelprinter en zet die vast. De keuze geldt alleen voor deze computer.</p>
+              )}
+              {service === 'klaar' && (toshibaPrinters.length > 0 || anboPrinter) && (
+                <div className="field" style={{ marginTop: 12, marginBottom: 0 }}>
+                  <label htmlFor="label-anbo-printer">Printer voor ANBO-labels</label>
+                  <select
+                    id="label-anbo-printer"
+                    value={anboPrinter}
+                    onChange={(e) => kiesAnboPrinter(e.target.value)}
+                    disabled={bezigAnbo}
+                  >
+                    <option value="">Zelfde als de labelprinter</option>
+                    {anboPrinter && !toshibaPrinters.includes(anboPrinter) && (
+                      <option value={anboPrinter}>{anboPrinter}</option>
+                    )}
+                    {toshibaPrinters.map((naam) => (
+                      <option key={naam} value={naam}>
+                        {naam}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="hint">
+                    ANBO-labels gaan dan rechtstreeks naar de Toshiba op voorgedrukte ANBO-etiketten (±6 seconden per
+                    label). Andere labels blijven naar de labelprinter hierboven gaan.
+                  </div>
+                </div>
               )}
             </div>
           </div>
