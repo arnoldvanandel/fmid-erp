@@ -37,6 +37,10 @@ if errorlevel 1 (
   exit /b 1
 )
 
+echo Oude labelprinter stoppen (poort 8791)...
+for /f "tokens=5" %%p in ('netstat -ano ^| findstr /r /c:"127.0.0.1:8791 .*LISTENING"') do taskkill /F /PID %%p >nul 2>&1
+timeout /t 2 /nobreak >nul
+
 echo.
 echo Klaar. De labelprinter start automatisch na opnieuw inloggen of herstarten.
 echo Logbestand: %LOCALAPPDATA%\FMID\labelprinter.log
