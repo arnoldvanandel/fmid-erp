@@ -210,7 +210,7 @@ async function bouwKlassiek(label) {
   job.lijn(ox + 6, Y[14] + 1.6 + oy, ox + 90, Y[14] + 1.6 + oy, 2)
   const barcode = schoon(label.barcode)
   if (barcode) {
-    streepjescode(job, barcode, ox + 46, Y[15] + 0.3 + oy, Y[16] - Y[15] - 1.0)
+    streepjescode(job, barcode, ox + 42, Y[15] + 0.3 + oy, Y[16] - Y[15] - 1.0)
   }
   job.lijn(ox + 6, Y[16] + 3.4 + oy, ox + 90, Y[16] + 3.4 + oy, 2)
   if (barcode) {
