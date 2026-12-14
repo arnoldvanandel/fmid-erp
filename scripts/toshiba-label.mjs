@@ -17,6 +17,7 @@ const MEDIA_H = '1000'
 const OX = 4.0 - 11.6 - 0.3
 const OY = -2.2
 const ADRES_EXTRA_X = 9.5
+const ADRES_EXTRA_Y = 1.7
 const KOLOM_EXTRA_X = 11.0
 
 const KLEIN_VERGROTING = '1,15'
@@ -53,7 +54,18 @@ class Job {
 
   lijn(x1, y1, x2, y2, dikte01) {
     const d = Math.max(1, Math.min(9, dikte01))
-    this.delen.push(esc(`LC;${d01(x1).toString().padStart(4, '0')},${d01(y1).toString().padStart(4, '0')},${d01(x2).toString().padStart(4, '0')},${d01(y2).toString().padStart(4, '0')},0,${d}`))
+    // Binnen het D-gebied houden (breedte/dikte meegerekend), anders LC-fout.
+    const clamp = (v) => Math.max(d, Math.min(9999 - d, v))
+    const xa = clamp(d01(x1))
+    const ya = clamp(d01(y1))
+    const xb = clamp(d01(x2))
+    const yb = clamp(d01(y2))
+    if (xa === xb && ya === yb) return
+    this.delen.push(
+      esc(
+        `LC;${xa.toString().padStart(4, '0')},${ya.toString().padStart(4, '0')},${xb.toString().padStart(4, '0')},${yb.toString().padStart(4, '0')},0,${d}`
+      )
+    )
   }
 
   tekst(x, top, tekst, { extraKlein = false } = {}) {
@@ -164,7 +176,7 @@ async function bouwKlassiek(label) {
   const ox = OX
   const oy = OY
 
-  job.tekst(ox + 1 + ADRES_EXTRA_X, Y[2] + oy, ADRES)
+  job.tekst(ox + 1 + ADRES_EXTRA_X, Y[2] + ADRES_EXTRA_Y + oy, ADRES)
 
   ;[
     ['Type:', label.type],

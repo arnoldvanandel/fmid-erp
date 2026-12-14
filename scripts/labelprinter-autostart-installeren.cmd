@@ -30,11 +30,26 @@ if errorlevel 1 (
   exit /b 1
 )
 
-schtasks /Create /F /TN "FMID Labelprinter" /SC ONLOGON /RL LIMITED /TR "wscript.exe \"%~dp0labelprinter-achtergrond.vbs\""
+set "VBS=%~dp0labelprinter-achtergrond.vbs"
+set "STARTUP=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup"
+if not exist "%STARTUP%" mkdir "%STARTUP%"
+
+echo Autostart in Startup-map zetten...
+> "%STARTUP%\FMID-Labelprinter.vbs" (
+  echo ' Automatisch gezet door labelprinter-autostart-installeren.cmd
+  echo Set s = CreateObject("WScript.Shell"^)
+  echo s.Run "wscript.exe ""%VBS%""", 0, False
+)
+
+echo Autostart in register (HKCU Run)...
+reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v "FMID Labelprinter" /t REG_SZ /d "wscript.exe \"%VBS%\"" /f >nul
+
+echo Autostart-taak (lukt niet altijd zonder rechten)...
+schtasks /Create /F /TN "FMID Labelprinter" /SC ONLOGON /RL LIMITED /TR "wscript.exe \"%VBS%\"" >nul 2>&1
 if errorlevel 1 (
-  echo Taak aanmaken mislukt.
-  pause
-  exit /b 1
+  echo Geplande taak overgeslagen ^(geen rechten^). Startup-map + register zijn gezet.
+) else (
+  echo Geplande taak gezet.
 )
 
 echo Oude labelprinter stoppen (poort 8791)...
@@ -42,15 +57,15 @@ for /f "tokens=5" %%p in ('netstat -ano ^| findstr /r /c:"127.0.0.1:8791 .*LISTE
 timeout /t 2 /nobreak >nul
 
 echo.
-echo Klaar. De labelprinter start automatisch na opnieuw inloggen of herstarten.
-echo Logbestand: %LOCALAPPDATA%\FMID\labelprinter.log
+echo Klaar. De labelprinter start automatisch na opnieuw inloggen.
+echo Log: %%LOCALAPPDATA%%\FMID\labelprinter.log  en  %CD%\labelprinter.log
 echo.
-echo Start hem nu ook meteen op de achtergrond...
-wscript.exe "%~dp0labelprinter-achtergrond.vbs"
-timeout /t 3 /nobreak >nul
+echo Start hem nu ook meteen...
+wscript.exe "%VBS%"
+timeout /t 5 /nobreak >nul
+curl -s -m 3 http://127.0.0.1:8791/printers
 echo.
-echo Test in Chrome: Labels openen, printers zoeken.
-echo ANBO-printer kiezen: Toshiba B-472 (COM3) of de COM die in Apparaatbeheer staat.
 echo.
-echo Uitzetten later: labelprinter-autostart-uitzetten.cmd
+echo Test in Chrome: Labels, Ctrl+F5, printers zoeken.
+echo Uitzetten: labelprinter-autostart-uitzetten.cmd
 pause

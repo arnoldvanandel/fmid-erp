@@ -259,7 +259,7 @@ Remove-Item -Force $tmp -ErrorAction SilentlyContinue
 
 function comFout(e) {
   const tekst = String(e?.message || e || '')
-  if (/Access denied|cannot open|busy|ENOENT|File not found|Unknown error code 31/i.test(tekst)) {
+  if (/Access denied|Toegang|cannot open|busy|ENOENT|File not found|Unknown error code 31|calling "Open"|does not exist|bestaat niet/i.test(tekst)) {
     return new Error(
       'COM-poort niet bereikbaar (stekker, COM-nummer, of bezet door Windows-printer "Toshiba B-472 TEC"). Kies Toshiba B-472 (COMx) in Labels.'
     )
@@ -428,23 +428,30 @@ server.on('error', (e) => {
   process.exit(1)
 })
 async function start() {
+  // Eerst luisteren: Zebra e.d. moeten meteen zichtbaar zijn. COM-wacht
+  // gebeurde eerder vóór listen() → tot 45 s "geen printers" na herstart.
+  await new Promise((resolve, reject) => {
+    server.listen(POORT, HOST, (err) => (err ? reject(err) : resolve()))
+  })
+  console.log(`Labelprinter luistert op http://${HOST}:${POORT}`)
+  console.log('Start automatisch na inloggen: scripts\\labelprinter-autostart-installeren.cmd')
+
   const cfg = await leesConfig()
   const voorkeur = String(cfg.comPort || (cfg.anboPrinter && comUitNaam(cfg.anboPrinter)) || '').toUpperCase()
-  if (voorkeur) {
-    // Na Autostart langer wachten: USB-COM komt vaak pas seconden na inloggen.
-    const maxMs = process.env.FMID_AUTOSTART === '1' ? 45000 : 3000
-    console.log(`Controleren op ${voorkeur}…`)
-    const coms = await wachtOpCom(voorkeur, maxMs)
-    if (coms.some((c) => c.toUpperCase() === voorkeur)) {
-      console.log(`${voorkeur} gevonden.`)
-    } else {
-      console.log(`${voorkeur} nog niet gezien. Beschikbaar: ${coms.filter((c) => Number(c.replace(/\D/g, '')) < 20).join(', ') || '(geen)'}. Doorgaan.`)
-    }
-  }
-  server.listen(POORT, HOST, () => {
-    console.log(`Labelprinter luistert op http://${HOST}:${POORT}`)
-    console.log('Start automatisch na inloggen: scripts\\labelprinter-autostart-installeren.cmd')
-  })
+  if (!voorkeur) return
+  const maxMs = process.env.FMID_AUTOSTART === '1' ? 45000 : 3000
+  console.log(`Controleren op ${voorkeur}…`)
+  wachtOpCom(voorkeur, maxMs)
+    .then((coms) => {
+      if (coms.some((c) => c.toUpperCase() === voorkeur)) {
+        console.log(`${voorkeur} gevonden.`)
+      } else {
+        console.log(
+          `${voorkeur} nog niet gezien. Beschikbaar: ${coms.filter((c) => Number(c.replace(/\D/g, '')) < 20).join(', ') || '(geen)'}. Doorgaan.`
+        )
+      }
+    })
+    .catch((e) => console.error(e.message || e))
 }
 
 start().catch((e) => {

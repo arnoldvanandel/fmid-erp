@@ -47,12 +47,17 @@ If Not fso.FileExists(nodePad) Then WScript.Quit 1
 
 logMap = shell.ExpandEnvironmentStrings("%LOCALAPPDATA%\FMID")
 If Not fso.FolderExists(logMap) Then fso.CreateFolder logMap
-logPad = logMap & "\labelprinter.log"
+' Log naast de installatie, zodat beheer het via de netwerkshare kan lezen.
+logPad = repo & "\labelprinter.log"
 
-' USB-serieel-adapter na herstart even tijd geven.
-WScript.Sleep 8000
+' Korte pauze: shell/USB na inloggen. Listen start meteen; COM-wacht loopt
+' daarna op de achtergrond (zie labelprinter.mjs).
+WScript.Sleep 3000
+
+' Oude listener op 8791 weg, anders blijft een dode instance de poort bezet.
+shell.Run "cmd /c for /f ""tokens=5"" %p in ('netstat -ano ^| findstr /r /c:""127.0.0.1:8791 .*LISTENING""') do taskkill /F /PID %p >nul 2>&1", 0, True
+WScript.Sleep 500
 
 ' Werkmap = repo-root (foto's onder public/labels/foto).
-' Draait er al een exemplaar, dan stopt node met EADDRINUSE (exit 0).
 opdracht = "cd /d """ & repo & """ && set FMID_AUTOSTART=1&& """ & nodePad & """ """ & scriptPad & """ >> """ & logPad & """ 2>&1"
 shell.Run "cmd /c " & opdracht, 0, False
