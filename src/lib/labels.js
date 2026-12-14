@@ -58,6 +58,12 @@ export function artikelSleutel(artikel) {
   return compact(label.artNr || label.id) || String(label.barcode || '')
 }
 
+// Artikelnummers als tekst sorteren, teken voor teken (zoals de artikellijst en
+// Axapta): 122002222 vóór 1282054 vóór 9641022, A010 15 vóór A010 22.
+export function vergelijkArtikelnummer(a, b) {
+  return String(a || '').localeCompare(String(b || ''), 'nl', { sensitivity: 'base' })
+}
+
 // Artikelen van één klant, doos en zak bij elkaar, gesorteerd op artikelnummer.
 export function artikelenVoorKlant(lijst, klantId) {
   const klant = LABEL_KLANTEN.find((k) => k.id === klantId)
@@ -78,7 +84,7 @@ export function artikelenVoorKlant(lijst, klantId) {
       naam: groep[0].nl1 || groep[0].type || '',
       labels: groep,
     }))
-    .sort((a, b) => String(a.artikelnummer).localeCompare(String(b.artikelnummer), 'nl', { numeric: true }))
+    .sort((a, b) => vergelijkArtikelnummer(a.artikelnummer, b.artikelnummer))
 }
 
 export function familieVan(soort) {

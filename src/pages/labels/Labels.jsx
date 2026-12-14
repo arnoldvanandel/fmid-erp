@@ -18,15 +18,22 @@ import {
   locatieUrl,
   printerNaam,
   verpakkingVan,
+  vergelijkArtikelnummer,
   zetAnboPrinter,
   zetPrinterVast,
   zoekLabelgegevens,
 } from '../../lib/labels'
 import { LabelVel } from './LabelVel'
+import { useAuth } from '../../contexts/AuthContext'
+import { haalLeverancierOrdersOp } from '../../lib/leverancier'
 import './label.css'
 
 export default function Labels() {
   const [params] = useSearchParams()
+  // Een leverancier (bijv. Avres) ziet alleen de artikelen van de eigen open
+  // inkooporders, opgehaald via functions/leverancier.js; Firestore is voor die
+  // rol dicht.
+  const { isLeverancier } = useAuth()
   const voorbeeld = useRef(null)
   const [term, setTerm] = useState('')
   const [klant, setKlant] = useState('')
@@ -49,8 +56,12 @@ export default function Labels() {
   const [verbindingFout, setVerbindingFout] = useState(null)
   const [melding, setMelding] = useState(null)
 
-  const artikelen = useMemo(() => artikelenVoorKlant(catalogus, klant), [catalogus, klant])
-  const gekozenSleutel = artikelSleutel(artikel)
+  const artikelen = useMemo(
+    () => (isLeverancier ? catalogus.filter((a) => a.labels?.length) : artikelenVoorKlant(catalogus, klant)),
+    [catalogus, klant, isLeverancier]
+  )
+  const zonderStickers = isLeverancier ? catalogus.filter((a) => !a.labels?.length) : []
+  const gekozenSleutel = isLeverancier ? artikel?.sleutel : artikelSleutel(artikel)
   const dropdownWaarde = artikelen.some((a) => a.sleutel === gekozenSleutel) ? gekozenSleutel : ''
 
   const labels = artikel?.labels || []
@@ -71,7 +82,10 @@ export default function Labels() {
 
   useEffect(() => {
     let weg = false
-    laadLabelcatalogus()
+    const laden = isLeverancier
+      ? haalLeverancierOrdersOp().then(({ artikelen: lijst }) => lijst.map((a) => ({ ...a, sleutel: a.id })))
+      : laadLabelcatalogus()
+    laden
       .then((lijst) => {
         if (!weg) setCatalogus(lijst)
       })
@@ -131,7 +145,7 @@ export default function Labels() {
 
   useEffect(() => {
     const id = params.get('artikel')
-    if (!id) return
+    if (!id || isLeverancier) return
     let weg = false
     getDoc(doc(db, 'artikelen', id))
       .then((snap) => {
@@ -222,6 +236,20 @@ export default function Labels() {
     setBezig(true)
     setFout(null)
     setMelding(null)
+    if (isLeverancier) {
+      const q = waarde.toLowerCase()
+      const gevonden = artikelen.filter(
+        (a) =>
+          a.labels.some((l) => String(l.barcode) === waarde) ||
+          String(a.artikelnummer).toLowerCase().includes(q) ||
+          String(a.naam).toLowerCase().includes(q)
+      )
+      if (gevonden.length === 1) kiesArtikel(gevonden[0])
+      else if (gevonden.length > 1) setTreffers(gevonden)
+      else setFout(`"${waarde}" staat niet op een open inkooporder.`)
+      setBezig(false)
+      return
+    }
     try {
       const direct = await haalArtikelOpBarcode(waarde)
       if (direct?.labels?.length) {
@@ -234,7 +262,7 @@ export default function Labels() {
         return
       }
       if (lijst.length > 1) {
-        setTreffers(lijst)
+        setTreffers([...lijst].sort((a, b) => vergelijkArtikelnummer(a.artikelnummer, b.artikelnummer)))
         return
       }
       const { default: gegevens } = await import('../../../scripts/labelgegevens.json')
@@ -255,7 +283,7 @@ export default function Labels() {
             artikelnummer: groep[0].artNr || groep[0].id,
             naam: groep[0].nl1 || '',
             labels: groep,
-          }))
+          })).sort((a, b) => vergelijkArtikelnummer(a.artikelnummer, b.artikelnummer))
         )
         return
       }
@@ -423,32 +451,40 @@ export default function Labels() {
 
           <div className="card">
             <div className="card-pad">
-              <div className="field">
-                <label id="label-klant-label">Klant</label>
-                <div className="label-snelkeuze" role="group" aria-labelledby="label-klant-label">
-                  {LABEL_KLANTEN.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={'btn btn-secondary btn-sm' + (klant === item.id ? ' is-actief' : '')}
-                      aria-pressed={klant === item.id}
-                      onClick={() => kiesKlant(item.id)}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
+              {!isLeverancier && (
+                <div className="field">
+                  <label id="label-klant-label">Klant</label>
+                  <div className="label-snelkeuze" role="group" aria-labelledby="label-klant-label">
+                    {LABEL_KLANTEN.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={'btn btn-secondary btn-sm' + (klant === item.id ? ' is-actief' : '')}
+                        aria-pressed={klant === item.id}
+                        onClick={() => kiesKlant(item.id)}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
               <div className="field">
                 <label htmlFor="label-artikel">Artikel</label>
                 <select
                   id="label-artikel"
                   value={dropdownWaarde}
                   onChange={(e) => kiesUitLijst(e.target.value)}
-                  disabled={!klant || catalogus.length === 0}
+                  disabled={(!klant && !isLeverancier) || artikelen.length === 0}
                 >
                   <option value="">
-                    {!klant ? 'Kies eerst een klant' : catalogus.length === 0 ? 'Artikelen laden…' : 'Kies een artikel'}
+                    {!klant && !isLeverancier
+                      ? 'Kies eerst een klant'
+                      : catalogus.length === 0
+                        ? isLeverancier
+                          ? 'Geen artikelen op open inkooporders'
+                          : 'Artikelen laden…'
+                        : 'Kies een artikel'}
                   </option>
                   {artikelen.map((a) => (
                     <option key={a.sleutel} value={a.sleutel}>
@@ -457,6 +493,15 @@ export default function Labels() {
                     </option>
                   ))}
                 </select>
+                {isLeverancier && (
+                  <span className="hint">Alleen artikelen van uw open inkooporders bij FMID.</span>
+                )}
+                {zonderStickers.length > 0 && (
+                  <span className="hint">
+                    Nog geen stickergegevens voor {zonderStickers.map((a) => a.artikelnummer).join(', ')}. Neem
+                    contact op met FMID.
+                  </span>
+                )}
               </div>
               <div className="field">
                 <label htmlFor="label-zoek">Of scan een barcode</label>

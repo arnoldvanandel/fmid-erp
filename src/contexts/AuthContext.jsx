@@ -12,7 +12,7 @@ const AuthContext = createContext(null)
 
 // Elke ingelogde gebruiker krijgt bij de eerste keer inloggen automatisch een
 // profiel-document in users/{uid} met rol "wachtend". Pas als een admin de rol
-// op "magazijn", "invoer" of "admin" zet, krijgt iemand toegang (zie
+// op "leverancier", "magazijn", "invoer" of "admin" zet, krijgt iemand toegang (zie
 // Gebruikersbeheer, lib/rollen.js en firestore.rules).
 async function ensureUserProfile(user) {
   const ref = doc(db, 'users', user.uid)
@@ -84,6 +84,7 @@ export function AuthProvider({ children }) {
     error,
     isAdmin: profile?.role === 'admin',
     isMagazijn: profile?.role === 'magazijn',
+    isLeverancier: profile?.role === 'leverancier',
     isActive: isActieveRol(profile?.role),
     login,
     logout,

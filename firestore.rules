@@ -36,23 +36,31 @@ service cloud.firestore {
       return hasProfile() && myProfile().role == 'magazijn';
     }
 
+    // Rol "leverancier" (een toeleverancier zoals Avres): heeft hier nergens
+    // rechten, behalve het eigen profiel lezen. De eigen open inkooporders en
+    // het gereed melden lopen via functions/leverancier.js, die controleert bij
+    // welke leverancier de login hoort (users/{uid}.leverancierId).
+
     // Alleen deze velden wijzigen (bij een update).
     function wijzigtAlleen(velden) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(velden);
     }
 
     // Elke ingelogde gebruiker heeft een profiel met naam + rol
-    // (wachtend | magazijn | invoer | admin). Bij de eerste login maakt iemand zijn eigen
-    // profiel aan, altijd als "wachtend"; een admin keurt goed door de rol te
-    // wijzigen. Alleen een admin mag rollen wijzigen of andermans profiel aanpassen.
+    // (wachtend | leverancier | magazijn | invoer | admin). Bij de eerste login maakt
+    // iemand zijn eigen profiel aan, altijd als "wachtend"; een admin keurt goed door
+    // de rol te wijzigen. Alleen een admin mag rollen en de gekoppelde leverancier
+    // (leverancierId) wijzigen of andermans profiel aanpassen.
     match /users/{uid} {
       allow read: if (isSignedIn() && request.auth.uid == uid) || isActive();
       allow create: if isSignedIn()
         && request.auth.uid == uid
-        && request.resource.data.role == 'wachtend';
+        && request.resource.data.role == 'wachtend'
+        && !('leverancierId' in request.resource.data);
       allow update: if isAdmin()
         || (isSignedIn() && request.auth.uid == uid
-            && request.resource.data.role == resource.data.role);
+            && request.resource.data.role == resource.data.role
+            && request.resource.data.get('leverancierId', '') == resource.data.get('leverancierId', ''));
       allow delete: if isAdmin();
     }
 

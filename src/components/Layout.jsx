@@ -5,6 +5,8 @@ import { useInstellingen } from '../hooks/useInstellingen'
 import { magScherm, ROL_LABELS } from '../lib/rollen'
 
 const navItems = [
+  // Alleen voor de rol leverancier (zie src/lib/rollen.js).
+  { to: '/gereed-melden', label: 'Gereed melden' },
   // Uitklapbare groep: `groep` is de sleutel waaronder open/dicht bewaard wordt.
   {
     groep: 'inkoop',

@@ -72,7 +72,7 @@ export default function ProtectedRoute({ children, adminOnly = false }) {
       <div className="center-screen">
         <div className="card card-pad" style={{ maxWidth: 420, textAlign: 'center' }}>
           <h2>Geen toegang</h2>
-          <p className="page-header-sub">Dit onderdeel is niet beschikbaar voor het magazijn.</p>
+          <p className="page-header-sub">Dit onderdeel is niet beschikbaar voor jouw account.</p>
           <Link className="btn btn-primary" to="/">
             Naar het startscherm
           </Link>

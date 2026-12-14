@@ -15,6 +15,7 @@ import { ROL_LABELS } from '../../lib/rollen'
 
 const ROL_BADGES = {
   wachtend: 'badge-warning',
+  leverancier: 'badge-neutral',
   magazijn: 'badge-neutral',
   invoer: 'badge-neutral',
   admin: 'badge-success',
@@ -224,6 +225,7 @@ function MontageMargeInstelling() {
 export default function Gebruikersbeheer() {
   const { data: users, loading } = useCollection('users', { orderByField: 'email' })
   const { user: currentUser } = useAuth()
+  const { data: leveranciers } = useCollection('leveranciers', { orderByField: 'naam' })
 
   // Wachtende gebruikers bovenaan, zodat een admin ze meteen ziet.
   const gesorteerd = [...users].sort(
@@ -241,6 +243,16 @@ export default function Gebruikersbeheer() {
       return
     }
     await updateDoc(doc(db, 'users', u.id), { role: nieuweRol })
+  }
+
+  // Rol "leverancier": bij welke leverancier hoort deze login. Zonder keuze
+  // geven de functies in functions/leverancier.js niets terug.
+  async function wijzigLeverancier(u, leverancierId) {
+    const lev = leveranciers.find((l) => l.id === leverancierId)
+    await updateDoc(doc(db, 'users', u.id), {
+      leverancierId: leverancierId || '',
+      leverancierNaam: lev?.naam || '',
+    })
   }
 
   // De naam staat o.a. in de zijbalk, bij "Besteld door" en op documenten.
@@ -267,6 +279,8 @@ export default function Gebruikersbeheer() {
         iemand voor het eerst inlogt, verschijnt diegene hier als "Wacht op goedkeuring" en heeft nog
         geen toegang. Geef de rol "Magazijn", "Invoer" of "Beheerder" om toegang te verlenen. Het magazijn
         ziet alleen picken, pallets, voorraad, ontvangst, verpakken, labels en locaties, zonder prijzen.
+        Een login voor een toeleverancier (bijv. Avres) krijgt de rol "Leverancier": kies dan ook de
+        leverancier. Die ziet alleen de eigen open inkooporders (gereed melden) en de stickers daarvan.
       </div>
 
       {aantalWachtend > 0 && (
@@ -312,6 +326,28 @@ export default function Gebruikersbeheer() {
                       <span className={'badge ' + (ROL_BADGES[u.role] || 'badge-neutral')}>
                         {ROL_LABELS[u.role] || u.role}
                       </span>
+                      {u.role === 'leverancier' && (
+                        <div style={{ marginTop: 6 }}>
+                          <select
+                            value={u.leverancierId || ''}
+                            onChange={(e) => wijzigLeverancier(u, e.target.value)}
+                            aria-label={`Leverancier van ${u.email}`}
+                            style={{ width: 'auto', maxWidth: 260 }}
+                          >
+                            <option value="">Kies de leverancier</option>
+                            {u.leverancierId && !leveranciers.some((l) => l.id === u.leverancierId) && (
+                              <option value={u.leverancierId}>{u.leverancierNaam || u.leverancierId}</option>
+                            )}
+                            {leveranciers.map((l) => (
+                              <option key={l.id} value={l.id}>
+                                {l.naam}
+                                {l.leverancierscode ? ` (${l.leverancierscode})` : ''}
+                              </option>
+                            ))}
+                          </select>
+                          {!u.leverancierId && <div className="hint" style={{ color: 'var(--color-danger)' }}>Nog geen leverancier gekozen</div>}
+                        </div>
+                      )}
                     </td>
                     <td>{formatDate(u.createdAt)}</td>
                     <td style={{ textAlign: 'right' }}>

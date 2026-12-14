@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useCollection } from '../../hooks/useCollection'
-import { formatCurrency, formatDate, formatNumber } from '../../lib/format'
+import { formatCurrency, formatDate, formatDateTime, formatNumber } from '../../lib/format'
 import { useOpenInkoopVoorArtikel } from '../../hooks/useOpenInkoopVoorArtikel'
 import { useOpenVerkoopVoorArtikel } from '../../hooks/useOpenVerkoopVoorArtikel'
 import { STATUS_BADGE as VERKOOP_STATUS_BADGE, STATUS_LABEL as VERKOOP_STATUS_LABEL } from '../../lib/verkooporders'
@@ -722,12 +722,13 @@ export default function InkooporderForm({ inkooporder, onDone }) {
               <th>Leveringsdatum</th>
               <th>Art.nr. leverancier</th>
               <th className="num">Ontvangen</th>
+              <th className="num" title="Door de leverancier gemeld (Gereed melden)">Gereed</th>
             </tr>
           </thead>
           <tbody>
             {loadingRegels ? (
               <tr>
-                <td colSpan={10} className="regel-grid-leeg">
+                <td colSpan={11} className="regel-grid-leeg">
                   Laden…
                 </td>
               </tr>
@@ -789,6 +790,12 @@ export default function InkooporderForm({ inkooporder, onDone }) {
                     />
                   </td>
                   <td className="num alleen-lezen">{formatNumber(r.ontvangen || 0, 0)}</td>
+                  <td
+                    className="num alleen-lezen"
+                    title={r.gereedOp ? `Gemeld ${formatDateTime(r.gereedOp)}${r.gereedDoor ? ` door ${r.gereedDoor}` : ''}` : undefined}
+                  >
+                    {r.gereed == null ? '' : formatNumber(r.gereed, 0)}
+                  </td>
                 </tr>
               ))
             )}
@@ -861,6 +868,7 @@ export default function InkooporderForm({ inkooporder, onDone }) {
                 />
               </td>
               <td className="alleen-lezen"></td>
+              <td className="alleen-lezen"></td>
             </tr>
           </tbody>
           <tfoot>
@@ -870,7 +878,7 @@ export default function InkooporderForm({ inkooporder, onDone }) {
                 {formatNumber(regelsVoorOrder.length)} {regelsVoorOrder.length === 1 ? 'regel' : 'regels'}
               </td>
               <td className="num">{formatNumber(totaalbedrag, 2)}</td>
-              <td colSpan={4}>Totaal nettobedrag ({formatCurrency(totaalbedrag)})</td>
+              <td colSpan={5}>Totaal nettobedrag ({formatCurrency(totaalbedrag)})</td>
             </tr>
           </tfoot>
         </table>

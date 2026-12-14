@@ -55,6 +55,7 @@ import LocatiesBeheer from './pages/locaties/LocatiesBeheer'
 import LooprouteBeheer from './pages/locaties/LooprouteBeheer'
 import Gebruikersbeheer from './pages/gebruikers/Gebruikersbeheer'
 import { startScherm } from './lib/rollen'
+import GereedMelden from './pages/leverancier/GereedMelden'
 
 function terugNaLogin(from) {
   const pad = `${from?.pathname || ''}${from?.search || ''}${from?.hash || ''}`
@@ -112,6 +113,16 @@ export default function App() {
               <ProtectedRoute>
                 <Layout>
                   <GereedschappenOverzicht />
+                </Layout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/gereed-melden"
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <GereedMelden />
                 </Layout>
               </ProtectedRoute>
             }

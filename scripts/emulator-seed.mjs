@@ -16,6 +16,14 @@ export const TESTGEBRUIKERS = [
   { email: 'test@fmid.test', wachtwoord: 'fmid-test-1234', naam: 'Test Gebruiker', role: 'admin' },
   { email: 'invoer@fmid.test', wachtwoord: 'fmid-test-1234', naam: 'Test Invoer', role: 'invoer' },
   { email: 'magazijn@fmid.test', wachtwoord: 'fmid-test-1234', naam: 'Test Magazijn', role: 'magazijn' },
+  // Toeleverancier (zoals Avres): ziet alleen de inkooporders van leveranciers/test-avres.
+  {
+    email: 'leverancier@fmid.test',
+    wachtwoord: 'fmid-test-1234',
+    naam: 'Test Avres',
+    role: 'leverancier',
+    leverancierId: 'test-avres',
+  },
 ]
 
 // JS-waarde -> Firestore REST-waarde.
@@ -57,7 +65,9 @@ async function maakGebruiker({ email, wachtwoord }) {
 }
 
 for (const g of TESTGEBRUIKERS) {
-  await zet(`users/${await maakGebruiker(g)}`, { email: g.email, naam: g.naam, role: g.role })
+  const profiel = { email: g.email, naam: g.naam, role: g.role }
+  if (g.leverancierId) profiel.leverancierId = g.leverancierId
+  await zet(`users/${await maakGebruiker(g)}`, profiel)
 }
 
 const basisKlant = {
@@ -141,7 +151,19 @@ function zoek(...teksten) {
 }
 
 const artikelen = [
-  { id: 'test-1', artikelnummer: 'TEST-001', naam: 'Testfitting 22 mm', verkoopprijs: 12.5 },
+  {
+    id: 'test-1',
+    artikelnummer: 'TEST-001',
+    naam: 'Testfitting 22 mm',
+    verkoopprijs: 12.5,
+    // Stickergegevens zoals scripts/importeer-labels.mjs ze op een artikel zet.
+    labels: [
+      {
+        barcode: '8717845006532', id: 'BON2301012012D', type: '', artNr: '300915', aantal: 100, soort: 'PCC-BONFIX',
+        nl1: 'BONFIX Press Staalverzinkt Puntstuk 1/2 x 12 mm.', sticker: 'BONFIX', locatie: 'korte zijde rechts',
+      },
+    ],
+  },
   { id: 'test-2', artikelnummer: 'TEST-002', naam: 'Testbocht 90 graden 28 mm', verkoopprijs: 412, verkoopprijsHoeveelheid: 100 },
 ]
 for (const { id, ...a } of artikelen) {
@@ -183,6 +205,29 @@ await zet('inkooporders/test-io', {
 await zet('inkooporderregels/test-io-10', {
   inkooporderId: 'test-io', regelnummer: 10, artikelId: 'test-2', artikelnummer: 'TEST-002',
   artikelnaam: 'Testbocht 90 graden 28 mm', eenheid: 'Stuks', aantal: 50, ontvangen: 0, prijs: 2.1,
+})
+// Toeleverancier: een open en een concept-inkooporder (de concept-order ziet de
+// leverancier niet).
+await zet('leveranciers/test-avres', { leverancierscode: '8002', naam: 'Avres (test)', plaats: 'Teststad' })
+await zet('inkooporders/test-io-avres', {
+  ordernummer: 'IO-000002', leverancierId: 'test-avres', leverancierscode: '8002', leverancierNaam: 'Avres (test)',
+  status: 'besteld', besteldatum: '2026-12-10', verwachteLeverdatum: '2026-12-20', referentie: 'Jan', datum: new Date(),
+})
+await zet('inkooporderregels/test-io-avres-10', {
+  inkooporderId: 'test-io-avres', regelnummer: 10, artikelId: 'test-1', artikelnummer: 'TEST-001',
+  artikelnaam: 'Testfitting 22 mm', eenheid: 'Stuks', aantal: 500, ontvangen: 0, prijs: 0.4,
+})
+await zet('inkooporderregels/test-io-avres-20', {
+  inkooporderId: 'test-io-avres', regelnummer: 20, artikelId: 'test-2', artikelnummer: 'TEST-002',
+  artikelnaam: 'Testbocht 90 graden 28 mm', eenheid: 'Stuks', aantal: 200, ontvangen: 0, prijs: 0.9,
+})
+await zet('inkooporders/test-io-avres-concept', {
+  ordernummer: 'IO-000003', leverancierId: 'test-avres', leverancierscode: '8002', leverancierNaam: 'Avres (test)',
+  status: 'concept', datum: new Date(),
+})
+await zet('inkooporderregels/test-io-avres-concept-10', {
+  inkooporderId: 'test-io-avres-concept', regelnummer: 10, artikelId: 'test-2', artikelnummer: 'TEST-002',
+  artikelnaam: 'Testbocht 90 graden 28 mm', eenheid: 'Stuks', aantal: 10, ontvangen: 0, prijs: 0.9,
 })
 await zet('postnlSnelkoppelingen/_meta', { soort: 'meta', gezaaid: true })
 await zet('postnlSnelkoppelingen/test-tegel', {

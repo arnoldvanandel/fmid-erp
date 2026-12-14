@@ -5,11 +5,12 @@ import { matchPath } from 'react-router-dom'
 export const ROL_LABELS = {
   wachtend: 'Wacht op goedkeuring',
   magazijn: 'Magazijn',
+  leverancier: 'Leverancier',
   invoer: 'Invoer',
   admin: 'Beheerder',
 }
 
-const ACTIEVE_ROLLEN = ['magazijn', 'invoer', 'admin']
+const ACTIEVE_ROLLEN = ['leverancier', 'magazijn', 'invoer', 'admin']
 
 // De enige schermen voor de rol "magazijn". Het menu (Layout) en de routes
 // (ProtectedRoute) gebruiken allebei deze lijst: een scherm dat hier niet in
@@ -52,15 +53,26 @@ const MAGAZIJN_SCHERMEN = [
   '/looproute',
 ]
 
+// De enige schermen voor de rol "leverancier" (een toeleverancier zoals Avres).
+// De gegevens komen uit functions/leverancier.js; in Firestore mag deze rol niets.
+const LEVERANCIER_SCHERMEN = ['/', '/gereed-melden', '/labels']
+
+// Schermen die alleen voor de leverancier zijn.
+const ALLEEN_LEVERANCIER = ['/gereed-melden']
+
 export function isActieveRol(rol) {
   return ACTIEVE_ROLLEN.includes(rol)
 }
 
 export function magScherm(rol, pad) {
-  if (rol !== 'magazijn') return true
-  return MAGAZIJN_SCHERMEN.some((patroon) => matchPath(patroon, pad))
+  const past = (lijst) => lijst.some((patroon) => matchPath(patroon, pad))
+  if (rol === 'leverancier') return past(LEVERANCIER_SCHERMEN)
+  if (past(ALLEEN_LEVERANCIER)) return false
+  if (rol === 'magazijn') return past(MAGAZIJN_SCHERMEN)
+  return true
 }
 
 export function startScherm(rol) {
+  if (rol === 'leverancier') return '/gereed-melden'
   return rol === 'magazijn' ? '/picklijsten' : '/inkooporders'
 }

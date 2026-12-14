@@ -124,6 +124,7 @@ het scherm "Gebruikers" in de app:
 | Rol | Rechten |
 | --- | --- |
 | `wachtend` | Geen. Wacht tot een beheerder een rol geeft. |
+| `leverancier` | Login voor een toeleverancier (bijv. Avres), gekoppeld aan één leverancier via `leverancierId`. Alleen de eigen open inkooporders: per regel melden hoeveel er gereed is, en de stickers van die artikelen afdrukken. Geen prijzen, niets anders. |
 | `magazijn` | Picken, inpakken, palletbonnen, voorraad, goederen ontvangen, openstaande orders (alleen bekijken), verpakken, labels, PostNL-labels voor bestaande tegels, locaties en looproute. Niets verwijderen, geen mail. |
 | `invoer` | Alles, behalve verwijderen, instellingen en gebruikers. |
 | `admin` | Alles. |
@@ -133,6 +134,14 @@ het magazijn dicht totdat het daar in staat. De echte afscherming staat in
 `firestore.rules`, `storage.rules` en `functions/`. Firestore-regels gelden per
 document en niet per veld: prijzen en klantadressen staan voor het magazijn niet op
 het scherm, maar zijn met technische kennis nog wel op te vragen.
+
+De rol `leverancier` heeft in Firestore geen rechten (alleen het eigen profiel). De
+eigen open inkooporders, de stickergegevens en het gereed melden lopen via de
+functies `leverancierOrders` en `meldGereed` (`functions/leverancier.js`); die geven
+geen prijzen terug. Het gemelde aantal staat op de inkooporderregel (`gereed`,
+`gereedOp`, `gereedDoor`) en is te zien bij de inkooporder en in Openstaande inkoop.
+Stickers afdrukken gaat via de labelprinter op de pc van de leverancier
+(`scripts/labelprinter.mjs`), net als bij FMID.
 
 ## 9. Live zetten (Firebase Hosting)
 
@@ -196,8 +205,9 @@ of een deploy is doorgekomen en welke versie er precies live staat.
 
 ## Datamodel (Firestore)
 
-- `users/{uid}` — `email`, `naam`, `role` (`wachtend` | `magazijn` |
-  `invoer` | `admin`)
+- `users/{uid}` — `email`, `naam`, `role` (`wachtend` | `leverancier` |
+  `magazijn` | `invoer` | `admin`), bij een leverancier ook `leverancierId` en
+  `leverancierNaam` (alleen een beheerder kan die zetten)
 - `artikelen/{id}` — `artikelnummer`, `naam`, `eenheid`, `inkoopprijs`,
   `inkoopkorting` (%), `verkoopprijs`, `verkoopkorting` (%), `minVoorraad` (totaal over alle locaties samen — de
   voorraad zelf staat niet op dit document, zie hieronder). `zoeknaam` en

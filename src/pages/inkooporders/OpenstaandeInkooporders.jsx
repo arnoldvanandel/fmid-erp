@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { TelefoonQr } from '../../components/PicklijstQrVenster'
 import { useCollection } from '../../hooks/useCollection'
-import { formatDate, formatNumber } from '../../lib/format'
+import { formatDate, formatDateTime, formatNumber } from '../../lib/format'
 import { pastBijEenVan, pastBijPatroon } from '../../lib/filterPatroon'
 import { STATUS_LABEL, isGeslotenInkooporder } from '../../lib/inkooporders'
 import Modal from '../../components/Modal'
@@ -27,6 +27,7 @@ const KOLOMMEN = [
   { id: 'besteld', label: 'Besteld', num: true },
   { id: 'ontvangen', label: 'Ontvangen', num: true },
   { id: 'open', label: 'Open', num: true },
+  { id: 'gereed', label: 'Gereed', num: true },
   { id: 'leverdatum', label: 'Leverdatum' },
   { id: 'status', label: 'Status' },
 ]
@@ -38,7 +39,7 @@ function tekstSleutel(rij, kolom) {
 }
 
 function vergelijk(a, b, kolom) {
-  if (kolom === 'besteld' || kolom === 'ontvangen' || kolom === 'open') {
+  if (kolom === 'besteld' || kolom === 'ontvangen' || kolom === 'open' || kolom === 'gereed') {
     return (Number(a[kolom]) || 0) - (Number(b[kolom]) || 0)
   }
   return String(tekstSleutel(a, kolom)).localeCompare(String(tekstSleutel(b, kolom)), 'nl', {
@@ -98,6 +99,10 @@ export default function OpenstaandeInkooporders() {
           besteld,
           ontvangen,
           open,
+          // Door de leverancier gemeld via Gereed melden (functions/leverancier.js).
+          gereed: r.gereed == null ? null : Number(r.gereed),
+          gereedOp: r.gereedOp || null,
+          gereedDoor: r.gereedDoor || '',
           eenheid: r.eenheid || '',
           leverdatum: r.leverdatum || order.verwachteLeverdatum || '',
           status: order.status || '',
@@ -239,6 +244,12 @@ export default function OpenstaandeInkooporders() {
                     </td>
                     <td className="num">{formatNumber(r.ontvangen)}</td>
                     <td className="num">{formatNumber(r.open)}</td>
+                    <td
+                      className="num"
+                      title={r.gereedOp ? `Gemeld ${formatDateTime(r.gereedOp)}${r.gereedDoor ? ` door ${r.gereedDoor}` : ''}` : undefined}
+                    >
+                      {r.gereed == null ? '-' : formatNumber(r.gereed)}
+                    </td>
                     <td>{r.leverdatum ? formatDate(r.leverdatum) : '-'}</td>
                     <td>
                       <span className={'badge ' + (STATUS_BADGE[r.status] || 'badge-neutral')}>
