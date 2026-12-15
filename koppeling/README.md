@@ -94,6 +94,11 @@ FMID staan met de eindstand uit Axapta (geleverd, gefactureerd of
 geannuleerd) en volgt de sync hem niet meer. Orders die je alleen in FMID
 aanmaakt (`VO-…`) blijven buiten de sync.
 
+Regels die in FMID zijn ontstaan door een Axapta-regel te splitsen
+(`gesplitstVan`) worden bij elke sync verwijderd; de Axapta-regel gaat
+weer terug naar het aantal uit Axapta. Anders blijft het restant staan
+en is het totaal te hoog (bijv. 1000 besteld, 1850 in FMID).
+
 Tekeningen (Axapta-documenttype `Tekening` op het artikel) komen op het
 artikelveld `tekeningen`: naam, map en volledig pad, zoals
 `H:\Drawing\Axapta\A106 12-15.pdf`. De artikelpagina opent dat bestand.

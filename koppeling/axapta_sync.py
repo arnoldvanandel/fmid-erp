@@ -12,9 +12,10 @@ Een order of stand die uit Axapta komt krijgt bron 'axapta'. Een order die
 niet meer open is blijft staan met de eindstand uit Axapta (geleverd,
 gefactureerd of geannuleerd); voorraad die weg is wordt verwijderd.
 
-De sync leest niet uit Firestore om te vergelijken. Wat de vorige keer is
-weggeschreven staat in sync-staat.json (een hash per order en regel, het
-aantal per voorraadstand). Alleen verschillen gaan naar Firestore.
+De sync leest niet uit Firestore om te vergelijken, behalve per open order
+de regels met gesplitstVan (restanten van splitsen in FMID). Wat de vorige
+keer is weggeschreven staat in sync-staat.json (een hash per order en regel,
+het aantal per voorraadstand). Alleen verschillen gaan naar Firestore.
 
 Cron op de Raspberry Pi: overdag elke 5 minuten, 's nachts en in het
 weekend minder vaak, en één keer per nacht --volledig. Zie README.md.
@@ -1362,11 +1363,32 @@ def zaai_orders(db):
     }
 
 
+def gesplitste_restanten(db, order_id):
+    """FMID-regels die door splitsen van een Axapta-regel zijn ontstaan.
+
+    Bij de voorraadcontrole kan een Axapta-regel in twee leveringen worden
+    gesplitst: de Axapta-regel krijgt een lager aantal, het restant komt op
+    een nieuwe regel (bron fmid, gesplitstVan). De sync zet de Axapta-regel
+    weer op het volle aantal; zonder opruimen blijft het restant staan en is
+    het totaal te hoog (bijv. 1000 + 850 = 1850).
+    """
+    restanten = {}
+    for doc_id, data in db.waar('verkooporderregels', 'verkooporderId', order_id).items():
+        if doc_id.startswith('ax__'):
+            continue
+        if not data.get('gesplitstVan'):
+            continue
+        restanten[doc_id] = data
+    return restanten
+
+
 def schrijf_een_order(batches, nummer, order, artikelen, klanten, spiegel, volledig):
-    """Schrijft kop en regels van één order. Geeft het aantal writes terug.
+    """Schrijft kop en regels van één order. Geeft (writes, gesplitstVerwijderd) terug.
 
     Een nieuw document krijgt alle velden; een bestaand alleen de
     Axapta-velden, en alleen als de hash afwijkt (of bij een volledige run).
+    Gesplitste restanten uit FMID worden verwijderd; dan worden de
+    Axapta-regels altijd opnieuw weggeschreven zodat het aantal klopt.
     """
     afdrukken = spiegel.setdefault('afdruk', {})
     regel_afdruk = spiegel.setdefault('regels', {})
@@ -1374,6 +1396,14 @@ def schrijf_een_order(batches, nummer, order, artikelen, klanten, spiegel, volle
     order_id = order_doc_id(nummer)
     spiegel.setdefault('nummers', {})[order_id] = nummer
     writes = 0
+
+    restanten = gesplitste_restanten(batches.db, order_id)
+    for doc_id in restanten:
+        batches.delete('verkooporderregels', doc_id)
+        writes += 1
+    # Na het wissen van een restant moet de Axapta-regel weer op het volle
+    # aantal: forceer schrijven, ook als de hash gelijk is.
+    forceer = volledig or bool(restanten)
 
     kop = order['kop']
     klant = klanten.get(tekst(kop['klantcode']).upper())
@@ -1383,7 +1413,7 @@ def schrijf_een_order(batches, nummer, order, artikelen, klanten, spiegel, volle
     if not bekend:
         batches.set('verkooporders', order_id, payload)
         writes += 1
-    elif volledig or afdrukken[order_id] != afdruk:
+    elif forceer or afdrukken[order_id] != afdruk:
         batches.set('verkooporders', order_id, alleen(payload, ORDER_VELDEN))
         writes += 1
     afdrukken[order_id] = afdruk
@@ -1398,7 +1428,7 @@ def schrijf_een_order(batches, nummer, order, artikelen, klanten, spiegel, volle
         if regel_id not in regel_afdruk:
             batches.set('verkooporderregels', regel_id, regel)
             writes += 1
-        elif volledig or regel_afdruk[regel_id] != regel_af:
+        elif forceer or regel_afdruk[regel_id] != regel_af:
             batches.set('verkooporderregels', regel_id, alleen(regel, REGEL_VELDEN))
             writes += 1
         regel_afdruk[regel_id] = regel_af
@@ -1408,15 +1438,20 @@ def schrijf_een_order(batches, nummer, order, artikelen, klanten, spiegel, volle
             regel_afdruk.pop(regel_id, None)
             writes += 1
     per_order[order_id] = sorted(gezien)
-    return writes
+    return writes, len(restanten)
 
 
 def schrijf_orders(db, orders, eindstand, sluiten, artikelen, klanten, spiegel, volledig=False):
     """`orders`: open orders uit Axapta. `sluiten`: order-id's die niet meer
-    open zijn, `eindstand` hun laatste stand uit Axapta. Leest niets uit Firestore."""
+    open zijn, `eindstand` hun laatste stand uit Axapta.
+
+    Per open order één query op de regels, om gesplitste FMID-restanten te
+    vinden en te verwijderen (zie gesplitste_restanten).
+    """
     gesloten = set(spiegel.get('gesloten') or [])
     batches = Batches(db)
     bijgewerkt = 0
+    gesplitst_verwijderd = 0
     zonder_klant = []
 
     for nummer, order in orders.items():
@@ -1424,7 +1459,9 @@ def schrijf_orders(db, orders, eindstand, sluiten, artikelen, klanten, spiegel, 
         if not klant and len(zonder_klant) < 20:
             zonder_klant.append(f'{nummer} klant {tekst(order["kop"]["klantcode"])}')
         gesloten.discard(order_doc_id(nummer))
-        bijgewerkt += schrijf_een_order(batches, nummer, order, artikelen, klanten, spiegel, volledig)
+        writes, gewist = schrijf_een_order(batches, nummer, order, artikelen, klanten, spiegel, volledig)
+        bijgewerkt += writes
+        gesplitst_verwijderd += gewist
 
     # Afgesloten orders blijven in FMID staan (pakbonnen en facturen kunnen
     # ernaar verwijzen) met de eindstand uit Axapta. Niet meer elke run vergelijken.
@@ -1434,7 +1471,9 @@ def schrijf_orders(db, orders, eindstand, sluiten, artikelen, klanten, spiegel, 
     for order_id, nummer in sluiten.items():
         order = eindstand.get(nummer)
         if order:
-            bijgewerkt += schrijf_een_order(batches, nummer, order, artikelen, klanten, spiegel, True)
+            writes, gewist = schrijf_een_order(batches, nummer, order, artikelen, klanten, spiegel, True)
+            bijgewerkt += writes
+            gesplitst_verwijderd += gewist
         else:
             batches.set('verkooporders', order_id, {
                 'status': 'geannuleerd',
@@ -1454,6 +1493,7 @@ def schrijf_orders(db, orders, eindstand, sluiten, artikelen, klanten, spiegel, 
         'regels': sum(len(o['regels']) for o in orders.values()),
         'bijgewerkt': bijgewerkt,
         'gesloten': gesloten_nu,
+        'gesplitstVerwijderd': gesplitst_verwijderd,
         'zonderKlant': zonder_klant,
     }
 
@@ -1585,6 +1625,7 @@ def main(met_slot=True):
         'orderregels': verkoop['regels'],
         'ordersBijgewerkt': verkoop['bijgewerkt'],
         'ordersGesloten': verkoop['gesloten'],
+        'ordersGesplitstVerwijderd': verkoop['gesplitstVerwijderd'],
         'ordersZonderKlant': verkoop['zonderKlant'],
         'bron': 'axapta',
     }
@@ -1640,6 +1681,8 @@ def main(met_slot=True):
     print(
         f"Orders en regels geschreven: {verkoop['bijgewerkt']}, gesloten of verwijderd: {verkoop['gesloten']}"
     )
+    if verkoop['gesplitstVerwijderd']:
+        print(f"Gesplitste restanten verwijderd: {verkoop['gesplitstVerwijderd']}")
     if verkoop['zonderKlant']:
         print('Order zonder klant in FMID:', '; '.join(verkoop['zonderKlant']))
     if stam_doen:
@@ -1691,7 +1734,12 @@ def verwerk_verzoek():
         'melding': (
             f"Voorraad: {hartslag['voorraadBijgewerkt']} bijgewerkt, {hartslag['voorraadVerwijderd']} verwijderd. "
             f"Verkooporders: {hartslag['ordersBijgewerkt']} orders/regels bijgewerkt, "
-            f"{hartslag['ordersGesloten']} gesloten."
+            f"{hartslag['ordersGesloten']} gesloten"
+            + (
+                f", {hartslag['ordersGesplitstVerwijderd']} gesplitste restanten verwijderd."
+                if hartslag.get('ordersGesplitstVerwijderd')
+                else "."
+            )
         ),
     })])
     slot.close()
