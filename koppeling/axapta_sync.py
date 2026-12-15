@@ -51,6 +51,8 @@ EENHEID = {
 # Velden waar Axapta eigenaar van is. Na het aanmaken schrijft de sync alleen
 # deze velden (updateMask); wat FMID zelf invult (opmerkingen, verkoper,
 # contactpersoon, adreskeuze, klantartikelnummer, datum) blijft staan.
+# Status "bevestigd" na het mailen van de orderbevestiging blijft staan: bij
+# update naar "open" wordt status dan uit het masker gelaten (zie schrijf_een_order).
 ORDER_VELDEN = (
     'ordernummer', 'klantId', 'klantcode', 'klantNaam', 'status', 'orderdatum',
     'gewensteLeverdatum', 'referentie', 'leveringsvoorwaarde', 'leveringswijze',
@@ -1258,7 +1260,9 @@ def order_payload(kop, regels, klant):
     elif not nog_open:
         status = 'gefactureerd' if axapta_status == 3 else 'geleverd'
     else:
-        status = 'bevestigd'
+        # Nog te leveren, niets geleverd. "Bevestigd" zet FMID pas na het
+        # mailen van de orderbevestiging; tot die tijd is de order "open".
+        status = 'open'
 
     factuur = hoofdadres(klant)
     lever = adres_van(
@@ -1410,11 +1414,23 @@ def schrijf_een_order(batches, nummer, order, artikelen, klanten, spiegel, volle
     payload = order_payload(kop, order['regels'], klant)
     afdruk = vingerafdruk(payload, ORDER_VELDEN)
     bekend = order_id in afdrukken
+
+    # Status "open" mag "bevestigd" niet overschrijven als de bevestiging al
+    # is gemaild. Zonder gemaildOp wél terugzetten (oude sync zette alles op
+    # bevestigd). Leverstatus (deels geleverd, …) schrijft altijd door.
+    order_velden = list(ORDER_VELDEN)
+    if bekend and payload.get('status') == 'open':
+        bestaand = batches.db.document('verkooporders', order_id) or {}
+        if bestaand.get('gemaildOp'):
+            order_velden = [v for v in order_velden if v != 'status']
+        elif bestaand.get('status') == 'bevestigd':
+            forceer = True
+
     if not bekend:
         batches.set('verkooporders', order_id, payload)
         writes += 1
     elif forceer or afdrukken[order_id] != afdruk:
-        batches.set('verkooporders', order_id, alleen(payload, ORDER_VELDEN))
+        batches.set('verkooporders', order_id, alleen(payload, order_velden))
         writes += 1
     afdrukken[order_id] = afdruk
 

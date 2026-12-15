@@ -89,10 +89,12 @@ starten in deze map (zelfde tijden als hierboven, plus 's nachts `--volledig`).
 
 De voorraad komt in `voorraadstanden` (partijen op dezelfde locatie opgeteld).
 Open verkooporders komen in `verkooporders` / `verkooporderregels`, met het
-Axapta-ordernummer. Is een order in Axapta niet meer open, dan blijft hij in
-FMID staan met de eindstand uit Axapta (geleverd, gefactureerd of
-geannuleerd) en volgt de sync hem niet meer. Orders die je alleen in FMID
-aanmaakt (`VO-…`) blijven buiten de sync.
+Axapta-ordernummer. Status bij aankomst is **open**; **bevestigd** wordt pas
+gezet als de orderbevestiging in FMID is gemaild (de sync overschrijft dat
+niet). Is een order in Axapta niet meer open, dan blijft hij in FMID staan
+met de eindstand uit Axapta (geleverd, gefactureerd of geannuleerd) en volgt
+de sync hem niet meer. Orders die je alleen in FMID aanmaakt (`VO-…`)
+blijven buiten de sync.
 
 Regels die in FMID zijn ontstaan door een Axapta-regel te splitsen
 (`gesplitstVan`) worden bij elke sync verwijderd; de Axapta-regel gaat

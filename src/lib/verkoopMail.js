@@ -78,7 +78,7 @@ async function maakBericht({ gegevens, gebruiker, handtekening }) {
 
 // Mailt een orderbevestiging (gegevens uit laadVerkooporderVoorAfdruk) of een
 // pakbon/factuur (gegevens uit laadDocumentVoorAfdruk) naar `ontvangers`.
-// Na een orderbevestiging gaat een concept-order naar status "bevestigd".
+// Na een orderbevestiging: concept of open (uit Axapta) → bevestigd.
 export async function mailVerkoopDocument({ gegevens, ontvangers, gebruiker, gebruikerEmail, handtekening }) {
   const aan = [...new Set(ontvangers.map((e) => e.trim()).filter(Boolean))]
   if (aan.length === 0) throw new Error('Vul minimaal één e-mailadres in.')
@@ -98,9 +98,10 @@ export async function mailVerkoopDocument({ gegevens, ontvangers, gebruiker, geb
 
   const mailvelden = { gemaildNaar: aan, gemaildCc: cc, gemaildOp: serverTimestamp(), mailId: ref.id }
   if (soort === 'bevestiging') {
+    const naarBevestigd = order.status === 'concept' || order.status === 'open'
     await updateDoc(doc(db, 'verkooporders', order.id), {
       ...mailvelden,
-      ...(order.status === 'concept' ? { status: 'bevestigd' } : {}),
+      ...(naarBevestigd ? { status: 'bevestigd' } : {}),
     })
   } else {
     await updateDoc(doc(db, soort === 'factuur' ? 'facturen' : 'pakbonnen', d.id), mailvelden)

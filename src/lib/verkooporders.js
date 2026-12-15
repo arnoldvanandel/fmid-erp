@@ -27,6 +27,7 @@ import { prijsNaKorting, regelBedrag, vulRegelkortingen } from './regelkortingen
 
 export const STATUS_LABEL = {
   concept: 'Concept',
+  open: 'Open',
   bevestigd: 'Bevestigd',
   'deels geleverd': 'Deels geleverd',
   geleverd: 'Geleverd',
@@ -36,6 +37,7 @@ export const STATUS_LABEL = {
 
 export const STATUS_BADGE = {
   concept: 'badge-neutral',
+  open: 'badge-neutral',
   bevestigd: 'badge-warning',
   'deels geleverd': 'badge-warning',
   geleverd: 'badge-success',
