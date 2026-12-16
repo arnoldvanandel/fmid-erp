@@ -229,6 +229,28 @@ await zet('inkooporderregels/test-io-avres-concept-10', {
   inkooporderId: 'test-io-avres-concept', regelnummer: 10, artikelId: 'test-2', artikelnummer: 'TEST-002',
   artikelnaam: 'Testbocht 90 graden 28 mm', eenheid: 'Stuks', aantal: 10, ontvangen: 0, prijs: 0.9,
 })
+// Orders met BON-artikelen, voor Stickers aanvragen (twee leveranciers, één artikel dubbel).
+for (const [id, artikelnummer, bonfixNummer] of [['test-bon1', 'BON105 15-15', '53505'], ['test-bon2', 'BON104 22-22', '53010']]) {
+  await zet(`artikelen/${id}`, {
+    ...basisArtikel, artikelnummer, bonfixNummer, naam: `Testfitting ${artikelnummer}`, zoeknaam: '', zoek: zoek(artikelnummer),
+  })
+}
+for (const [nr, lev, code, naam, regels] of [
+  ['4', 'test-avres', '8002', 'Avres (test)', [['test-bon1', 'BON105 15-15', 500], ['test-bon2', 'BON104 22-22', 205]]],
+  ['5', 'test-avres', '8002', 'Avres (test)', [['test-bon1', 'BON105 15-15', 300]]],
+  ['6', 'test-lev', '8001', 'Testleverancier B.V.', [['test-bon2', 'BON104 22-22', 1000]]],
+]) {
+  await zet(`inkooporders/test-io-bon${nr}`, {
+    ordernummer: `IO-00000${nr}`, leverancierId: lev, leverancierscode: code, leverancierNaam: naam,
+    status: 'besteld', besteldatum: '2026-12-11', verwachteLeverdatum: '2026-12-22', datum: new Date(),
+  })
+  for (const [i, [artikelId, artikelnummer, aantal]] of regels.entries()) {
+    await zet(`inkooporderregels/test-io-bon${nr}-${i}`, {
+      inkooporderId: `test-io-bon${nr}`, regelnummer: (i + 1) * 10, artikelId, artikelnummer,
+      artikelnaam: `Testfitting ${artikelnummer}`, eenheid: 'Stuks', aantal, ontvangen: 0, prijs: 0.4,
+    })
+  }
+}
 await zet('postnlSnelkoppelingen/_meta', { soort: 'meta', gezaaid: true })
 await zet('postnlSnelkoppelingen/test-tegel', {
   titel: 'Testtegel', naam: 'Testklant Magazijn', voornaam: '', straat: 'Magazijnweg', huisnummer: '10',

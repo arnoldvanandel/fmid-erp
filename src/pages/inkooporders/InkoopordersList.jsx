@@ -215,6 +215,9 @@ export default function InkoopordersList() {
           <button className="btn btn-secondary" onClick={() => setShowOpenPerArtikel(true)}>
             Openstaand per artikel
           </button>
+          <Link className="btn btn-secondary" to="/inkooporders/stickers">
+            Stickers aanvragen
+          </Link>
           <Link className="btn btn-secondary" to="/inkoopsjablonen">
             Sjablonen
           </Link>

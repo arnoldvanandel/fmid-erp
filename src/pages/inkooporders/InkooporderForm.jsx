@@ -146,8 +146,9 @@ export default function InkooporderForm({ inkooporder, onDone }) {
   const [mailen, setMailen] = useState(false)
   const [mailGegevens, setMailGegevens] = useState(null)
   const [ontvangstOpen, setOntvangstOpen] = useState(false)
-  // Stickervenster: 'knop' (via de knop) of 'naMail' (direct na het mailen van de order).
-  const [stickersOpen, setStickersOpen] = useState(null)
+  // Stickers alleen voor deze order (spoed). Normaal gaan ze één keer per week
+  // samen via Stickers aanvragen (StickersAanvragen.jsx).
+  const [stickersOpen, setStickersOpen] = useState(false)
   const [hoofdtabelRegel, setHoofdtabelRegel] = useState(null) // dubbelklik op artikel
   const [error, setError] = useState(null)
   // "Opslaan als sjabloon": null = dicht, anders de ingevulde naam.
@@ -291,11 +292,7 @@ export default function InkooporderForm({ inkooporder, onDone }) {
         gegevens: mailGegevens,
         ontvangers,
       })
-      // Order met BON-artikelen: meteen voorstellen de stickers bij Bonfix te bestellen.
-      if (heeftBonArtikelen && !inkooporder.stickersBesteldOp) {
-        setMailGegevens(null)
-        setStickersOpen('naMail')
-      } else onDone?.()
+      onDone?.()
     } finally {
       setMailen(false)
     }
@@ -540,7 +537,7 @@ export default function InkooporderForm({ inkooporder, onDone }) {
           Opslaan als sjabloon
         </button>
         {heeftBonArtikelen && (
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setStickersOpen('knop')}>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setStickersOpen(true)}>
             Stickers bestellen
           </button>
         )}
@@ -659,14 +656,9 @@ export default function InkooporderForm({ inkooporder, onDone }) {
 
       {stickersOpen && (
         <StickerVenster
-          inkooporder={inkooporder}
-          regels={regelsVoorOrder}
+          inkooporderIds={[inkooporder.id]}
           profile={profile}
-          onKlaar={() => {
-            const naMail = stickersOpen === 'naMail'
-            setStickersOpen(null)
-            if (naMail) onDone?.()
-          }}
+          onKlaar={() => setStickersOpen(false)}
         />
       )}
 

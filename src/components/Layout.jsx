@@ -15,6 +15,7 @@ const navItems = [
       { to: '/leveranciers', label: 'Leveranciers' },
       { to: '/inkooporders', label: 'Inkooporders', end: true },
       { to: '/inkooporders/openstaand', label: 'Openstaande inkoop' },
+      { to: '/inkooporders/stickers', label: 'Stickers aanvragen' },
       { to: '/inkooporders/ontvangst', label: 'Goederen ontvangen', end: true },
       { to: '/inkooporders/ontvangst/rapporten', label: 'Ontvangstrapporten' },
       { to: '/inkoopsjablonen', label: 'Inkoopsjablonen' },

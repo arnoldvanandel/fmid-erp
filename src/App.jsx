@@ -16,6 +16,7 @@ import InkooporderAfdruk from './pages/inkooporders/InkooporderAfdruk'
 import OntvangstMobiel from './pages/inkooporders/OntvangstMobiel'
 import OntvangstrapportenList from './pages/inkooporders/OntvangstrapportenList'
 import OntvangstrapportAfdruk from './pages/inkooporders/OntvangstrapportAfdruk'
+import StickersAanvragen from './pages/inkooporders/StickersAanvragen'
 import InkoopsjablonenList from './pages/inkooporders/InkoopsjablonenList'
 import VerkoopordersList from './pages/verkooporders/VerkoopordersList'
 import AanbiedingenList from './pages/calculaties/AanbiedingenList'
@@ -219,6 +220,16 @@ export default function App() {
               <ProtectedRoute>
                 <Layout>
                   <OpenstaandeInkooporders />
+                </Layout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/inkooporders/stickers"
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <StickersAanvragen />
                 </Layout>
               </ProtectedRoute>
             }

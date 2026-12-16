@@ -1,141 +1,163 @@
 import { useEffect, useState } from 'react'
 import MailVenster from '../../components/MailVenster'
 import Modal from '../../components/Modal'
-import { laadInkooporderVoorAfdruk } from '../../lib/inkooporders'
-import { BONFIX, mailStickers, standaardAfleveradres, stickerRegels } from '../../lib/stickers'
+import { BONFIX, laadStickerBlokken, mailStickers } from '../../lib/stickers'
 
-// Stickers voor de BON-artikelen van een inkooporder bestellen bij Bonfix.
-// De aantallen (+20, afgerond op 10) en Bonfix-nummers zijn voor deze mail
-// nog aan te passen; Bonfix stuurt de stickers naar de leverancier van de order.
-export default function StickerVenster({ inkooporder, regels, profile, onKlaar }) {
-  const [gegevens, setGegevens] = useState(null)
-  const [stickers, setStickers] = useState(null)
-  const [zakjes, setZakjes] = useState(false)
-  const [afleveradres, setAfleveradres] = useState('')
+const TITEL = 'Stickers bestellen bij Bonfix'
+
+// Stickers voor de BON-artikelen van een of meer inkooporders bestellen bij
+// Bonfix, in één mail. De aantallen (+20, afgerond op 10) en Bonfix-nummers zijn
+// voor deze mail nog aan te passen; Bonfix stuurt de stickers per blok naar de
+// leverancier van die orders.
+export default function StickerVenster({ inkooporderIds, profile, onKlaar, onVerstuurd }) {
+  const [blokken, setBlokken] = useState(null)
   const [bezig, setBezig] = useState(false)
   const [fout, setFout] = useState(null)
 
   useEffect(() => {
     let actief = true
-    Promise.all([laadInkooporderVoorAfdruk(inkooporder.id), stickerRegels(regels)])
-      .then(([g, s]) => {
-        if (!actief) return
-        setGegevens(g)
-        setStickers(s)
-        setAfleveradres(standaardAfleveradres(g.leverancier))
-      })
+    laadStickerBlokken(inkooporderIds)
+      .then((b) => actief && setBlokken(b))
       .catch((err) => actief && setFout(err.message))
     return () => {
       actief = false
     }
     // Eenmalig laden bij openen, zodat aangepaste aantallen niet terugspringen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inkooporder.id])
+  }, [])
 
-  function wijzig(index, veld, waarde) {
-    setStickers((lijst) => lijst.map((r, i) => (i === index ? { ...r, [veld]: waarde } : r)))
+  function wijzigBlok(sleutel, updates) {
+    setBlokken((lijst) => lijst.map((b) => (b.sleutel === sleutel ? { ...b, ...updates } : b)))
+  }
+
+  function wijzigRegel(blok, index, veld, waarde) {
+    wijzigBlok(blok.sleutel, { regels: blok.regels.map((r, i) => (i === index ? { ...r, [veld]: waarde } : r)) })
   }
 
   async function versturen(ontvangers) {
-    const teBestellen = stickers.filter((r) => Number(r.aantal) > 0)
-    if (teBestellen.length === 0) throw new Error('Er zijn geen stickers om te bestellen.')
-    const zonderNummer = teBestellen.filter((r) => !String(r.bonfixNummer).trim())
+    const teBestellen = blokken.map((b) => ({ ...b, regels: b.regels.filter((r) => Number(r.aantal) > 0) }))
+    const leeg = teBestellen.find((b) => b.regels.length === 0)
+    if (leeg) throw new Error(`Er zijn geen stickers om te bestellen voor ${leeg.naam}.`)
+    const zonderNummer = teBestellen.flatMap((b) => b.regels).filter((r) => !String(r.bonfixNummer).trim())
     if (zonderNummer.length) {
-      throw new Error(`Vul het Bonfix-nummer in bij ${zonderNummer.map((r) => r.artikelnummer).join(', ')}.`)
+      throw new Error(`Vul het Bonfix-nummer in bij ${[...new Set(zonderNummer.map((r) => r.artikelnummer))].join(', ')}.`)
     }
-    if (!afleveradres.trim()) throw new Error('Vul het afleveradres in.')
+    const zonderAdres = teBestellen.find((b) => !b.afleveradres.trim())
+    if (zonderAdres) throw new Error(`Vul het afleveradres in voor ${zonderAdres.naam}.`)
     setBezig(true)
     try {
       await mailStickers({
-        afleveradres,
-        gegevens,
-        regels: teBestellen,
-        zakjes,
+        blokken: teBestellen,
         ontvangers,
         gebruiker: profile?.naam || profile?.email,
         gebruikerEmail: profile?.email,
         handtekening: profile?.handtekening,
       })
+      onVerstuurd?.()
       onKlaar()
     } finally {
       setBezig(false)
     }
   }
 
-  if (!gegevens || !stickers) {
+  if (!blokken) {
     return (
-      <Modal title="Stickers bestellen bij Bonfix" onClose={onKlaar} width={640}>
+      <Modal title={TITEL} onClose={onKlaar} width={720}>
         {fout ? <div className="banner banner-danger">{fout}</div> : <div className="spinner" style={{ margin: '20px auto' }} />}
       </Modal>
     )
   }
 
-  const lev = gegevens.leverancier
+  const eerderBesteld = blokken.flatMap((b) => b.orders).find((o) => o.stickersBesteldOp)
   return (
     <MailVenster
-      titel="Stickers bestellen bij Bonfix"
+      titel={TITEL}
       standaardAdressen={[BONFIX.email]}
-      eerderGemaildOp={inkooporder.stickersBesteldOp}
+      eerderGemaildOp={eerderBesteld?.stickersBesteldOp}
       gebruikerEmail={profile?.email}
       bezig={bezig}
-      width={640}
+      width={720}
       buitenTestfase
       onVersturen={versturen}
       onAnnuleren={onKlaar}
     >
-      <table className="data-table" style={{ marginBottom: 12 }}>
-        <thead>
-          <tr>
-            <th>Artikel</th>
-            <th>Bonfix nummer</th>
-            <th>Bonfix code</th>
-            <th className="num">Hoeveelheid</th>
-            <th>Eenheid</th>
-          </tr>
-        </thead>
-        <tbody>
-          {stickers.map((r, i) => (
-            <tr key={r.artikelnummer + i} style={{ cursor: 'default' }}>
-              <td>{r.artikelnummer}</td>
-              <td>
-                <input
-                  type="text"
-                  value={r.bonfixNummer}
-                  onChange={(e) => wijzig(i, 'bonfixNummer', e.target.value)}
-                  style={{ width: 90 }}
-                />
-              </td>
-              <td>{r.bonfixCode}</td>
-              <td className="num">
-                <input
-                  type="number"
-                  min="0"
-                  step="10"
-                  value={r.aantal}
-                  onChange={(e) => wijzig(i, 'aantal', e.target.value)}
-                  style={{ width: 90, textAlign: 'right' }}
-                />
-              </td>
-              <td>{r.eenheid}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="hint" style={{ marginTop: -4 }}>
-        Hoeveelheid = orderhoeveelheid + 20, afgerond op 10. Een ontbrekend Bonfix-nummer vul je vast in bij het
-        artikel (tabblad Algemeen).
+      {blokken.map((blok) => (
+        <section key={blok.sleutel} style={{ marginBottom: 20 }}>
+          <h3 style={{ margin: '0 0 2px' }}>{blok.naam}</h3>
+          <p className="hint" style={{ margin: '0 0 8px' }}>
+            {blok.orders.map((o) => o.ordernummer).join(', ')}
+          </p>
+          <div style={{ overflowX: 'auto' }}>
+            <table className="data-table" style={{ marginBottom: 12 }}>
+              <thead>
+                <tr>
+                  <th>Artikel</th>
+                  <th>Bonfix nummer</th>
+                  <th>Bonfix code</th>
+                  <th className="num">Besteld</th>
+                  <th className="num">Stickers</th>
+                  <th>Eenheid</th>
+                </tr>
+              </thead>
+              <tbody>
+                {blok.regels.map((r, i) => (
+                  <tr key={`${r.artikelnummer}|${r.eenheid}`} style={{ cursor: 'default' }}>
+                    <td>{r.artikelnummer}</td>
+                    <td>
+                      <input
+                        type="text"
+                        aria-label={`Bonfix nummer ${r.artikelnummer}`}
+                        value={r.bonfixNummer}
+                        onChange={(e) => wijzigRegel(blok, i, 'bonfixNummer', e.target.value)}
+                        style={{ width: 90 }}
+                      />
+                    </td>
+                    <td>{r.bonfixCode}</td>
+                    <td className="num">{r.besteld}</td>
+                    <td className="num">
+                      <input
+                        type="number"
+                        min="0"
+                        step="10"
+                        aria-label={`Aantal stickers ${r.artikelnummer}`}
+                        value={r.aantal}
+                        onChange={(e) => wijzigRegel(blok, i, 'aantal', e.target.value)}
+                        style={{ width: 90, textAlign: 'right' }}
+                      />
+                    </td>
+                    <td>{r.eenheid}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="field">
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <input
+                type="checkbox"
+                checked={blok.zakjes}
+                onChange={(e) => wijzigBlok(blok.sleutel, { zakjes: e.target.checked })}
+                style={{ width: 'auto' }}
+              />
+              Ook een doos zakjes meesturen
+            </label>
+          </div>
+          <div className="field">
+            <label htmlFor={`sticker-adres-${blok.sleutel}`}>Afleveradres (Bonfix stuurt de stickers hierheen)</label>
+            <textarea
+              id={`sticker-adres-${blok.sleutel}`}
+              rows={5}
+              value={blok.afleveradres}
+              onChange={(e) => wijzigBlok(blok.sleutel, { afleveradres: e.target.value })}
+            />
+            <span className="hint">Geen postbus. Wordt bij deze leverancier onthouden.</span>
+          </div>
+        </section>
+      ))}
+      <p className="hint">
+        Stickers = besteld aantal + 20, afgerond op 10. Een ontbrekend Bonfix-nummer vul je vast in bij het artikel
+        (tabblad Algemeen).
       </p>
-      <div className="field">
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <input type="checkbox" checked={zakjes} onChange={(e) => setZakjes(e.target.checked)} style={{ width: 'auto' }} />
-          Ook een doos zakjes meesturen
-        </label>
-      </div>
-      <div className="field">
-        <label>Afleveradres (Bonfix stuurt de stickers hierheen)</label>
-        <textarea rows={5} value={afleveradres} onChange={(e) => setAfleveradres(e.target.value)} />
-        <span className="hint">Geen postbus. Wordt onthouden bij {lev?.naam || 'de leverancier'}.</span>
-      </div>
     </MailVenster>
   )
 }
