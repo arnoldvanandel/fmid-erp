@@ -3,7 +3,7 @@ import { regelBedrag } from '../../lib/regelkortingen'
 import { berekenTotalen, btwPercentage, btwVermelding } from '../../lib/verkooporders'
 import { BEDRIJF, datumKort, datumLang } from '../inkooporders/bedrijf'
 import Briefpapier from '../inkooporders/Briefpapier'
-import { Veld, eenheid, landNaam, landRegel, leveringTekst } from '../inkooporders/documentDelen'
+import { Veld, adresRegels, eenheid, leveringTekst } from '../inkooporders/documentDelen'
 import '../inkooporders/afdruk.css'
 
 // Teksten op de documenten, in de taal van de klant (veld `taal`).
@@ -177,7 +177,6 @@ function kortingTekst(pct) {
 
 function Adres({ adres, tav, t, taal }) {
   if (!adres) return null
-  const plaatsregel = [adres.postcode, adres.plaats?.toUpperCase()].filter(Boolean).join(' ')
   return (
     <div className="doc-adres">
       <div className="doc-adres-naam">{adres.naam}</div>
@@ -186,9 +185,9 @@ function Adres({ adres, tav, t, taal }) {
           {t.tav} {tav}
         </div>
       )}
-      {adres.straat && <div>{adres.straat}</div>}
-      {plaatsregel && <div>{plaatsregel}</div>}
-      {landRegel(adres.land, taal) && <div>{landRegel(adres.land, taal)}</div>}
+      {adresRegels(adres, taal).map((regel, i) => (
+        <div key={i}>{regel}</div>
+      ))}
     </div>
   )
 }
@@ -264,11 +263,9 @@ export default function VerkoopDocument({ soort, order, klant, regels, document:
                 {leveradres ? (
                   <>
                     {leveradres.naam && <div>{leveradres.naam}</div>}
-                    {leveradres.straat && <div>{leveradres.straat}</div>}
-                    <div>
-                      {[leveradres.postcode, leveradres.plaats].filter(Boolean).join(' ')}
-                      {landNaam(leveradres.land, taal) ? ` · ${landNaam(leveradres.land, taal)}` : ''}
-                    </div>
+                    {adresRegels(leveradres, taal).map((regel, i) => (
+                      <div key={i}>{regel}</div>
+                    ))}
                   </>
                 ) : (
                   '—'

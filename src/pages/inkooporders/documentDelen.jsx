@@ -39,6 +39,41 @@ export function landRegel(land, taal) {
   return landNaam(land, taal).toUpperCase()
 }
 
+// "Switzerland" of "Deutschland" -> de sleutel in LANDEN; onbekend -> ''.
+function bekendLand(tekst) {
+  const zoek = String(tekst || '').trim().toLowerCase()
+  if (['nederland', 'the netherlands', 'netherlands', 'niederlande'].includes(zoek)) return 'nederland'
+  return (
+    Object.keys(LANDEN).find((nl) => nl === zoek || Object.values(LANDEN[nl]).some((n) => n.toLowerCase() === zoek)) || ''
+  )
+}
+
+// Het adres onder de naam, regel voor regel: straat, postcode en plaats, land.
+// Bij orders uit Axapta staat het hele adres als blok met regeleinden in
+// `straat`, soms met de postcode ook nog apart; dat blok wordt hier gesplitst.
+export function adresRegels(adres, taal) {
+  if (!adres) return []
+  const regels = String(adres.straat || '')
+    .split(/[\r\n]+/)
+    .map((r) => r.trim().replace(/\s+/g, ' '))
+    .filter(Boolean)
+  let land = String(adres.land || '').trim()
+  if (regels.length > 1 && bekendLand(regels[regels.length - 1])) land = regels.pop()
+
+  const plaatsregel = [adres.postcode, adres.plaats].map((v) => String(v || '').trim()).filter(Boolean).join(' ')
+  const kaal = (v) => v.replace(/\s/g, '').toLowerCase()
+  if (plaatsregel && !regels.some((r) => kaal(r).includes(kaal(plaatsregel)))) regels.push(plaatsregel)
+
+  const metPlaats = regels.map((r, i) => {
+    const m = i > 0 && /^((?:[A-Z]{1,2}-)?\d{4,5}(?:\s?[A-Z]{2})?)\s+(\D+)$/.exec(r)
+    return m ? `${m[1]} ${m[2].toUpperCase()}` : r
+  })
+  if (!land && metPlaats.some((r) => /^\d{4}\s?[A-Z]{2}\s/.test(r))) land = 'Nederland'
+  const sleutel = bekendLand(land)
+  const landTekst = sleutel === 'nederland' ? NEDERLAND[taal] || NEDERLAND.nl : landNaam(sleutel || land, taal)
+  return [...metPlaats, landTekst ? landTekst.toUpperCase() : ''].filter(Boolean)
+}
+
 export function eenheid(tekst, taal) {
   return EENHEDEN[taal]?.[String(tekst || '').toLowerCase()] || tekst
 }
