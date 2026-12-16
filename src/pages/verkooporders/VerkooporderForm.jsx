@@ -22,7 +22,7 @@ import {
   wijzigVerkooporderRegel,
 } from '../../lib/verkooporders'
 import { laadRegelkortingen, regelBedrag, vulRegelkortingen, zoekRegelkorting } from '../../lib/regelkortingen'
-import { documentTitel, mailVerkoopDocument } from '../../lib/verkoopMail'
+import { documentTitel, mailFactuurNaarBoekhouding, mailVerkoopDocument } from '../../lib/verkoopMail'
 import ArtikelKiezer from '../../components/ArtikelKiezer'
 import ArtikelVenster from '../../components/ArtikelVenster'
 import MailVenster, { MailStatus } from '../../components/MailVenster'
@@ -213,6 +213,20 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
       setVenster({ mail: gegevens })
     } catch (err) {
       setError(err.message)
+    }
+  }
+
+  // Elke factuur gaat als PDF en XML naar de boekhouding, los van de klant.
+  async function naarBoekhouding(factuurId) {
+    setError(null)
+    setMailen(true)
+    try {
+      const gegevens = await laadDocumentVoorAfdruk('facturen', factuurId)
+      await mailFactuurNaarBoekhouding({ gegevens, gebruiker })
+    } catch (err) {
+      setError(`De factuur is niet naar de boekhouding gestuurd: ${err.message}. Probeer het opnieuw met de knop Boekhouding.`)
+    } finally {
+      setMailen(false)
     }
   }
 
@@ -767,6 +781,15 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
                   <td className="num">{d.soort === 'factuur' ? formatNumber(d.totaal, 2) : ''}</td>
                   <td>
                     <MailStatus document={d} compact />
+                    {d.boekhoudingOp && (
+                      <div style={{ marginTop: 4 }}>
+                        <MailStatus
+                          document={{ gemaildOp: d.boekhoudingOp, mailId: d.boekhoudingMailId }}
+                          compact
+                          compactTitel="boekhouding"
+                        />
+                      </div>
+                    )}
                   </td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     <a
@@ -780,6 +803,20 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => openMail(d.soort, d.id)}>
                       Mailen
                     </button>
+                    {d.soort === 'factuur' && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        disabled={mailen}
+                        title="Als PDF en XML naar de boekhouding sturen"
+                        onClick={() => {
+                          if (d.boekhoudingOp && !confirm(`Factuur ${d.nummer} is al naar de boekhouding gestuurd. Nog een keer sturen?`)) return
+                          naarBoekhouding(d.id)
+                        }}
+                      >
+                        Boekhouding
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -828,6 +865,7 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
           gebruiker={gebruiker}
           onKlaar={(factuur) => {
             setVenster(null)
+            if (factuur) naarBoekhouding(factuur.id)
             if (factuur && confirm(`Factuur ${factuur.factuurnummer} is gemaakt. Nu naar de klant mailen?`)) {
               openMail('factuur', factuur.id)
             }

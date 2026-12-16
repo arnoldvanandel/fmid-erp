@@ -141,7 +141,7 @@ function legTekstlaag(pdf, stukken, plaats) {
 }
 
 // Geeft een jsPDF-document terug.
-export async function maakDocumentPdf(gegevens, Document) {
+export async function maakDocumentPdf(gegevens, Document, kwaliteit = 0.9) {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')])
 
   const maten = gegevens?.voorbedrukt ? VOORBEDRUKT : STANDAARD
@@ -188,7 +188,7 @@ export async function maakDocumentPdf(gegevens, Document) {
       ctx.fillStyle = '#ffffff'
       ctx.fillRect(0, 0, blad.width, blad.height)
     }
-    const plaatsBlad = () => pdf.addImage(blad.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, A4_B, A4_H)
+    const plaatsBlad = () => pdf.addImage(blad.toDataURL('image/jpeg', kwaliteit), 'JPEG', 0, 0, A4_B, A4_H)
 
     if (indeling.enkel) {
       nieuwBlad(0)
@@ -228,9 +228,18 @@ export async function maakDocumentPdf(gegevens, Document) {
   }
 }
 
+// Een mail is één Firestore-document van maximaal 1 MB, inclusief tekst en
+// XML-bijlage. Een lang document wordt daarom sterker gecomprimeerd.
+const MAX_BASE64 = 850000
+
 export async function maakDocumentPdfBase64(gegevens, Document) {
-  const pdf = await maakDocumentPdf(gegevens, Document)
-  return pdf.output('datauristring').split(',')[1]
+  let base64 = ''
+  for (const kwaliteit of [0.9, 0.7, 0.5, 0.35]) {
+    const pdf = await maakDocumentPdf(gegevens, Document, kwaliteit)
+    base64 = pdf.output('datauristring').split(',')[1]
+    if (base64.length <= MAX_BASE64) return base64
+  }
+  throw new Error('De PDF is te groot om te mailen. Download de PDF en mail hem zelf.')
 }
 
 // Slaat de PDF op in Downloads.

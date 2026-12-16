@@ -286,6 +286,7 @@ export default function VerkoopDocument({ soort, order, klant, regels, document:
         {soort === 'factuur' && (
           <>
             <Veld label={t.factuurdatum}>{datumLang(d.factuurdatum)}</Veld>
+            {d.leverdatum && <Veld label={t.leverdatum}>{datumLang(d.leverdatum)}</Veld>}
             <Veld label={t.vervaldatum}>{datumLang(d.vervaldatum)}</Veld>
             <Veld label={t.ordernummer}>{d.ordernummer}</Veld>
             <Veld label={t.klant}>{klantcode}</Veld>

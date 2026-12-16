@@ -17,6 +17,9 @@ export const BEDRIJF = {
   btwNummer: 'NL8194.25.680.B01',
 }
 
+// Elke gemaakte factuur gaat als PDF en XML naar deze adressen.
+export const BOEKHOUDING_EMAILS = ['fmid@boekhouding.nl', 'dv@fmid.nl']
+
 // "2026-10-01" -> "1-10-2026" (kop) of "01-10-26" (regels), zoals op de oude order.
 export function datumLang(iso) {
   if (!iso) return ''

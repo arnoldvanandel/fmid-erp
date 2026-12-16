@@ -74,6 +74,34 @@ export function adresRegels(adres, taal) {
   return [...metPlaats, landTekst ? landTekst.toUpperCase() : ''].filter(Boolean)
 }
 
+const LANDCODES = {
+  nederland: 'NL', duitsland: 'DE', belgië: 'BE', frankrijk: 'FR', spanje: 'ES', italië: 'IT', oostenrijk: 'AT',
+  zwitserland: 'CH', polen: 'PL', tsjechië: 'CZ', zweden: 'SE', noorwegen: 'NO', denemarken: 'DK', roemenië: 'RO',
+  'verenigd koninkrijk': 'GB',
+}
+
+// Hetzelfde adres in losse velden, voor het XML-bestand bij de factuur.
+// `landcode` is leeg als het land onbekend is.
+export function adresDelen(adres) {
+  const regels = adresRegels(adres, 'nl')
+  const laatste = regels[regels.length - 1]
+  let landcode = LANDCODES[bekendLand(laatste)] || ''
+  if (landcode || (adres?.land && laatste === String(adres.land).trim().toUpperCase())) regels.pop()
+  if (!landcode && /^[A-Z]{2}$/i.test(String(adres?.land || '').trim())) landcode = adres.land.trim().toUpperCase()
+
+  let postcode = String(adres?.postcode || '').trim()
+  let plaats = String(adres?.plaats || '').trim()
+  const i = regels.findIndex((r, n) => n > 0 && /^(?:[A-Z]{1,2}-)?\d{4,5}(?:\s?[A-Z]{2})?\s+\D+$/.test(r))
+  if (i > 0) {
+    const m = /^((?:[A-Z]{1,2}-)?\d{4,5}(?:\s?[A-Z]{2})?)\s+(\D+)$/.exec(regels[i])
+    postcode = postcode || m[1]
+    plaats = plaats || m[2]
+    regels.splice(i, 1)
+  }
+  const [straat = '', ...extra] = regels
+  return { straat, extra: extra.join(', '), postcode, plaats, landcode }
+}
+
 export function eenheid(tekst, taal) {
   return EENHEDEN[taal]?.[String(tekst || '').toLowerCase()] || tekst
 }

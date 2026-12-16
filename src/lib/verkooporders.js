@@ -570,6 +570,13 @@ export async function maakFactuur({ verkooporderId, aantallen, factuurdatum, geb
   if (regelIds.length === 0) throw new Error('Vul bij minimaal één regel een aantal in.')
   const datum = factuurdatum || vandaag()
 
+  // Leverdatum: de laatste pakbon met een van deze regels (leeg bij vooraf factureren).
+  const pakbonnen = await getDocs(query(collection(db, 'pakbonnen'), where('verkooporderId', '==', verkooporderId)))
+  const leverdatum = pakbonnen.docs
+    .map((d) => d.data())
+    .filter((p) => (p.regels || []).some((r) => regelIds.includes(r.regelId)))
+    .reduce((laatste, p) => (p.leverdatum > laatste ? p.leverdatum : laatste), '')
+
   return runTransaction(db, async (tx) => {
     const { nummer, schrijf } = await volgendNummerInTransactie(tx, 'facturen')
     const orderRef = doc(db, 'verkooporders', verkooporderId)
@@ -612,6 +619,8 @@ export async function maakFactuur({ verkooporderId, aantallen, factuurdatum, geb
       klantcode: order.klantcode,
       klantNaam: order.klantNaam,
       factuuradres: order.factuuradres || null,
+      leveradres: order.leveradres || null,
+      leverdatum,
       referentie: order.referentie || '',
       btwGroep: order.btwGroep || 'NL',
       btwNummer: order.btwNummer || '',

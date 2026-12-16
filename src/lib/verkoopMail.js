@@ -1,6 +1,8 @@
 import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/firestore'
 import { db } from '../firebase'
 import VerkoopDocument from '../pages/verkooporders/VerkoopDocument'
+import { BOEKHOUDING_EMAILS } from '../pages/inkooporders/bedrijf'
+import { maakFactuurXml } from './factuurXml'
 import { MAIL_FONT, maakPdfBase64, standaardHandtekening, tekstNaarHtml } from './inkooporderMail'
 
 // Mailen van orderbevestiging, pakbon en factuur aan de klant. Zelfde werkwijze
@@ -50,6 +52,22 @@ export function documentTitel(gegevens) {
   return `${(TITELS[taal] || TITELS.nl)[gegevens.soort]} ${documentNummer(gegevens)}`
 }
 
+// De PDF, en bij een factuur ook het XML-bestand.
+async function maakBijlagen(gegevens) {
+  const titel = documentTitel(gegevens)
+  return [
+    {
+      filename: `${titel}.pdf`,
+      content: await maakPdfBase64(gegevens, VerkoopDocument),
+      encoding: 'base64',
+      contentType: 'application/pdf',
+    },
+    ...(gegevens.soort === 'factuur'
+      ? [{ filename: `${titel}.xml`, content: maakFactuurXml(gegevens), contentType: 'application/xml' }]
+      : []),
+  ]
+}
+
 async function maakBericht({ gegevens, gebruiker, handtekening }) {
   const { soort, order } = gegevens
   const taal = gegevens.document?.taal || order?.taal || 'nl'
@@ -65,14 +83,7 @@ async function maakBericht({ gegevens, gebruiker, handtekening }) {
     subject: `${titel} - F.M.I. Dussen B.V.`,
     text: tekst,
     html: `<div style="${MAIL_FONT};color:#000">${tekstNaarHtml(tekst)}</div>`,
-    attachments: [
-      {
-        filename: `${titel}.pdf`,
-        content: await maakPdfBase64(gegevens, VerkoopDocument),
-        encoding: 'base64',
-        contentType: 'application/pdf',
-      },
-    ],
+    attachments: await maakBijlagen(gegevens),
   }
 }
 
@@ -107,4 +118,32 @@ export async function mailVerkoopDocument({ gegevens, ontvangers, gebruiker, geb
     await updateDoc(doc(db, soort === 'factuur' ? 'facturen' : 'pakbonnen', d.id), mailvelden)
   }
   return { aan, cc, mailId: ref.id }
+}
+
+// Stuurt een factuur (gegevens uit laadDocumentVoorAfdruk) als PDF en XML naar
+// de boekhouding. Gebeurt direct na het maken, los van de mail aan de klant.
+export async function mailFactuurNaarBoekhouding({ gegevens, gebruiker }) {
+  const { document: d } = gegevens
+  const tekst =
+    `In de bijlage vindt u factuur ${d.factuurnummer} aan ${d.klantcode} ${d.klantNaam} als PDF en als XML-bestand.\n\n` +
+    (gebruiker ? `Gemaakt door ${gebruiker} in FMID ERP.` : 'Gemaakt in FMID ERP.')
+  const ref = await addDoc(collection(db, 'mail'), {
+    to: BOEKHOUDING_EMAILS,
+    message: {
+      subject: `Factuur ${d.factuurnummer} - ${d.klantNaam}`,
+      text: tekst,
+      html: `<div style="${MAIL_FONT};color:#000">${tekstNaarHtml(tekst)}</div>`,
+      attachments: await maakBijlagen(gegevens),
+    },
+    soort: 'boekhouding',
+    verkooporderId: d.verkooporderId || '',
+    factuurId: d.id,
+    verzondenDoor: gebruiker || '',
+    datum: serverTimestamp(),
+  })
+  await updateDoc(doc(db, 'facturen', d.id), {
+    boekhoudingNaar: BOEKHOUDING_EMAILS,
+    boekhoudingOp: serverTimestamp(),
+    boekhoudingMailId: ref.id,
+  })
 }

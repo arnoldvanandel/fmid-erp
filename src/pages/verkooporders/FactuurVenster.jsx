@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { formatCurrency, formatNumber } from '../../lib/format'
 import { berekenTotalen, btwPercentage, btwVermelding, maakFactuur, nogTeFactureren } from '../../lib/verkooporders'
 import { prijsNaKorting } from '../../lib/regelkortingen'
-import { BEDRIJF } from '../inkooporders/bedrijf'
+import { factuurXmlProbleem } from '../../lib/factuurXml'
+import { BEDRIJF, BOEKHOUDING_EMAILS } from '../inkooporders/bedrijf'
 import Modal from '../../components/Modal'
 import { GetalCel } from '../../components/RegelGrid'
 
@@ -43,6 +44,11 @@ export default function FactuurVenster({ order, regels, kortingVan = (r) => Numb
     }
     if (order.btwGroep === 'EU-IC' && !order.btwNummer) {
       setFout('Bij BTW verlegd (EU-IC) moet het BTW-nummer van de klant op de factuur. Vul het in bij de klant.')
+      return
+    }
+    const xmlProbleem = factuurXmlProbleem(order)
+    if (xmlProbleem) {
+      setFout(xmlProbleem)
       return
     }
     if (!confirm(`Factuur maken van ${formatCurrency(totalen.totaal)} incl. BTW? Een factuur kan daarna niet meer worden gewijzigd.`)) {
@@ -130,6 +136,7 @@ export default function FactuurVenster({ order, regels, kortingVan = (r) => Numb
         {order.valuta && order.valuta !== 'EUR' && ` (bedragen in ${order.valuta})`}
       </p>
       {vermelding && <p className="hint">Op de factuur: {vermelding}</p>}
+      <p className="hint">De factuur gaat direct als PDF en XML naar de boekhouding ({BOEKHOUDING_EMAILS.join(', ')}).</p>
 
       <div className="modal-actions">
         <button type="button" className="btn btn-secondary" onClick={() => onKlaar(null)} disabled={bezig}>

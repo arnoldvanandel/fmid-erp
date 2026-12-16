@@ -185,7 +185,8 @@ service cloud.firestore {
       allow create: if isActive();
       allow update: if isActive()
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['gemaildNaar', 'gemaildCc', 'gemaildOp', 'mailId']);
+             .hasOnly(['gemaildNaar', 'gemaildCc', 'gemaildOp', 'mailId',
+                       'boekhoudingNaar', 'boekhoudingOp', 'boekhoudingMailId']);
       allow delete: if isAdmin();
     }
 

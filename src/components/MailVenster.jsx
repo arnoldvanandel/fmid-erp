@@ -100,8 +100,8 @@ export default function MailVenster({
 // Toont naar wie en wanneer een document gemaild is, en (live) of de Cloud
 // Function verstuurMail de mail daadwerkelijk heeft kunnen versturen.
 // `document` heeft de velden gemaildNaar, gemaildCc, gemaildOp en mailId;
-// `titel` staat vooraan in de melding (bijv. "Stickers besteld bij Bonfix, gemaild").
-export function MailStatus({ document: d, compact = false, titel = 'Gemaild' }) {
+// `titel` (of `compactTitel`) staat vooraan in de melding (bijv. "Stickers besteld bij Bonfix, gemaild").
+export function MailStatus({ document: d, compact = false, titel = 'Gemaild', compactTitel = 'gemaild' }) {
   const [delivery, setDelivery] = useState(null)
 
   useEffect(() => {
@@ -126,7 +126,7 @@ export function MailStatus({ document: d, compact = false, titel = 'Gemaild' }) 
   if (compact) {
     return (
       <span className={'badge ' + (state === 'ERROR' ? 'badge-danger' : state === 'SUCCESS' ? 'badge-success' : 'badge-warning')}>
-        gemaild {formatDateTime(d.gemaildOp)} — {label}
+        {compactTitel} {formatDateTime(d.gemaildOp)} — {label}
       </span>
     )
   }
