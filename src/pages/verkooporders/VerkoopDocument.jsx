@@ -57,7 +57,6 @@ const T = {
       `Gelieve het totaalbedrag binnen ${dagen} dagen na factuurdatum over te maken onder vermelding van factuurnummer ${nr}.`,
     bevestigingInstructie: 'Wilt u deze orderbevestiging controleren en ons laten weten als er iets niet klopt?',
     correspondentie: 'Gelieve bij alle correspondentie te vermelden:',
-    ontvangen: 'Goederen in goede orde ontvangen (naam, datum, handtekening):',
     voorwaarden:
       'Op al onze transacties zijn uitsluitend onze leverings- en betalingsvoorwaarden van toepassing (www.fmid.nl).',
   },
@@ -109,7 +108,6 @@ const T = {
       `Bitte überweisen Sie den Gesamtbetrag innerhalb von ${dagen} Tagen nach Rechnungsdatum unter Angabe der Rechnungsnummer ${nr}.`,
     bevestigingInstructie: 'Bitte prüfen Sie diese Auftragsbestätigung und teilen Sie uns eventuelle Abweichungen mit.',
     correspondentie: 'Bitte bei jeglicher Korrespondenz angeben:',
-    ontvangen: 'Ware in einwandfreiem Zustand erhalten (Name, Datum, Unterschrift):',
     voorwaarden: 'Für alle Geschäfte gelten ausschließlich unsere Liefer- und Zahlungsbedingungen (www.fmid.nl).',
   },
   en: {
@@ -160,7 +158,6 @@ const T = {
       `Please pay the total amount within ${dagen} days of the invoice date, quoting invoice number ${nr}.`,
     bevestigingInstructie: 'Please check this order confirmation and let us know if anything is incorrect.',
     correspondentie: 'Please quote in all correspondence:',
-    ontvangen: 'Goods received in good order (name, date, signature):',
     voorwaarden: 'All our transactions are subject exclusively to our terms of delivery and payment (www.fmid.nl).',
   },
 }
@@ -200,7 +197,8 @@ function Adres({ adres, tav, t, taal }) {
 // als de inkooporder. Wordt gebruikt voor de afdrukpagina én voor de
 // PDF-bijlage bij het mailen (zie lib/verkoopMail.js). `document` is de pakbon
 // of factuur; bij een orderbevestiging is er alleen de order met regels.
-export default function VerkoopDocument({ soort, order, klant, regels, document: d }) {
+// `voorbedrukt`: zonder kop en voet, om af te drukken op briefpapier.
+export default function VerkoopDocument({ soort, order, klant, regels, document: d, voorbedrukt = false }) {
   const taal = T[d?.taal || order?.taal || klant?.taal] ? d?.taal || order?.taal || klant?.taal : 'nl'
   const t = T[taal]
   const valuta = d?.valuta || order?.valuta || 'EUR'
@@ -237,7 +235,7 @@ export default function VerkoopDocument({ soort, order, klant, regels, document:
   const betalingTekst = order?.betalingstermijnTekst || (termijn != null && termijn !== '' ? t.betalingTekst(termijn) : '')
 
   return (
-    <Briefpapier>
+    <Briefpapier voorbedrukt={voorbedrukt}>
       <div className="doc-kop">
         <div className="doc-titelblok">
           <h1 className="doc-titel">{t[soort]}</h1>
@@ -440,17 +438,18 @@ export default function VerkoopDocument({ soort, order, klant, regels, document:
           )}
         </p>
       )}
-      {soort === 'pakbon' && <p className="doc-ontvangen">{t.ontvangen}</p>}
 
-      <footer className="afdruk-voet">
-        <div className="afdruk-correspondentie">
-          <span>{t.correspondentie}</span>
-          <strong>
-            {klantcode} - {nummer}
-          </strong>
-        </div>
-        <div className="afdruk-kleine-letters">{t.voorwaarden}</div>
-      </footer>
+      {!voorbedrukt && (
+        <footer className="afdruk-voet">
+          <div className="afdruk-correspondentie">
+            <span>{t.correspondentie}</span>
+            <strong>
+              {klantcode} - {nummer}
+            </strong>
+          </div>
+          <div className="afdruk-kleine-letters">{t.voorwaarden}</div>
+        </footer>
+      )}
     </Briefpapier>
   )
 }

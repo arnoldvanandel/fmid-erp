@@ -75,6 +75,8 @@ Gebruik de bestaande klassen uit `src/index.css` in plaats van nieuwe stijlen te
   Gedeelde onderdelen (gegevensveld, eenheden, landnamen, leveringsconditie) staan in
   `src/pages/inkooporders/documentDelen.jsx`. Documenten zijn in de taal van de
   leverancier/klant (NL/DE/EN).
+- De pakbon wordt afgedrukt op voorbedrukt briefpapier: **Afdrukken** laat kop en voet weg
+  (`voorbedrukt`), mailen en **PDF downloaden** houden ze.
 - `afdruk.css` definieert `--fmid-blauw` en `--fmid-groen` opnieuw op `.afdruk-pagina`,
   omdat de PDF-bijlage buiten de app wordt gerenderd. Houd die waarden gelijk aan `src/index.css`.
 - Bedrijfsgegevens (adres, tel./fax, mail, web, bank, IBAN/BIC, KvK, BTW-nummer) staan in

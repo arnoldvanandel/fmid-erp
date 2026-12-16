@@ -47,7 +47,12 @@ export default function VerkoopAfdruk({ soort }) {
 
   return (
     <div className="afdruk-scherm">
-      <DocumentKnoppen gegevens={gegevens} Document={VerkoopDocument} bestandsnaam={documentTitel(gegevens)} />
+      <DocumentKnoppen
+        gegevens={gegevens}
+        Document={VerkoopDocument}
+        bestandsnaam={documentTitel(gegevens)}
+        voorbedrukt={soort === 'pakbon'}
+      />
 
       <VerkoopDocument {...gegevens} />
     </div>

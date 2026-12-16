@@ -5,6 +5,8 @@ import { flushSync } from 'react-dom'
 // Maakt van een document op het FMID-briefpapier (InkooporderDocument,
 // VerkoopDocument, ...) een A4-PDF. Gebruikt voor de mailbijlage, de knop
 // "PDF downloaden" en "Afdrukken", zodat die drie altijd hetzelfde zijn.
+// Uitzondering: met `voorbedrukt` in de gegevens (pakbon afdrukken) blijven kop
+// en voet leeg, voor het gedrukte briefpapier.
 //
 // Het document wordt als één lange pagina getekend. Past het niet op één A4,
 // dan wordt het tussen twee tabelregels geknipt; elke pagina krijgt de kop en
@@ -16,9 +18,14 @@ import { flushSync } from 'react-dom'
 
 const A4_B = 210
 const A4_H = 297
-const KOP = 35 // logo + bedrijfsgegevens (padding-top van .afdruk-pagina)
-const VOET = 27 // groene band, foto en bankgegevens
-const VOET_LAATST = 40 // idem plus correspondentieregel (padding-bottom)
+const STANDAARD = {
+  KOP: 35, // logo + bedrijfsgegevens (padding-top van .afdruk-pagina)
+  VOET: 27, // groene band, foto en bankgegevens
+  VOET_LAATST: 40, // idem plus correspondentieregel (padding-bottom)
+}
+// Gedrukt briefpapier (Brief_FMID_voorzijde): groene band tot 45,4 mm van onder.
+// KOP en VOET_LAATST zijn de padding van .brief-voorbedrukt.
+const VOORBEDRUKT = { KOP: 50, VOET: 46, VOET_LAATST: 50 }
 const LUCHT = 4 // ruimte tussen inhoud en groene band op een vervolgpagina
 
 // De standaardletter van de PDF kent geen typografische tekens; die worden
@@ -70,7 +77,7 @@ function tekstOpPagina(pagina, mm) {
 }
 
 // Waar de lange pagina in A4's geknipt wordt (alles in mm vanaf de bovenkant).
-function bepaalPaginas(pagina, mm, hoogte) {
+function bepaalPaginas(pagina, mm, hoogte, { KOP, VOET, VOET_LAATST }) {
   if (hoogte <= A4_H + 0.5) return { enkel: true, paginas: [] }
 
   // Onderkant van de inhoud: laatste blok dat niet absoluut geplaatst is.
@@ -137,6 +144,8 @@ function legTekstlaag(pdf, stukken, plaats) {
 export async function maakDocumentPdf(gegevens, Document) {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')])
 
+  const maten = gegevens?.voorbedrukt ? VOORBEDRUKT : STANDAARD
+  const { KOP, VOET, VOET_LAATST } = maten
   const container = document.createElement('div')
   container.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm;background:#fff;'
   document.body.appendChild(container)
@@ -159,7 +168,7 @@ export async function maakDocumentPdf(gegevens, Document) {
     }
     const hoogte = basis.height * perPx
     const tekst = tekstOpPagina(pagina, mm)
-    const indeling = bepaalPaginas(pagina, mm, hoogte)
+    const indeling = bepaalPaginas(pagina, mm, hoogte, maten)
 
     const canvas = await html2canvas(pagina, { scale: 2, backgroundColor: '#ffffff', useCORS: true })
     const pxPerMm = canvas.width / A4_B

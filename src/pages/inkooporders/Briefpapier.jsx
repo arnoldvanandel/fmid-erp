@@ -4,6 +4,8 @@ import { BEDRIJF } from './bedrijf'
 // bedrijfsgegevens rechtsboven met blauwe labels, en onderaan een groene band
 // met blauwe balk, de foto van de draaibank en de bankgegevens. De inhoud van
 // het document komt ertussen. Maten en opmaak staan in afdruk.css (.brief-*).
+// `voorbedrukt`: voor afdrukken op het gedrukte briefpapier. Kop en voet blijven
+// leeg, met de ruimte die het drukwerk nodig heeft.
 function Gegevens({ className, regels }) {
   return (
     <div className={className}>
@@ -17,7 +19,9 @@ function Gegevens({ className, regels }) {
   )
 }
 
-export default function Briefpapier({ children }) {
+export default function Briefpapier({ children, voorbedrukt = false }) {
+  if (voorbedrukt) return <div className="afdruk-pagina brief-voorbedrukt">{children}</div>
+
   const kop = [
     [BEDRIJF.naam, 'Adres'],
     ...BEDRIJF.adres.map((r) => [r, '']),

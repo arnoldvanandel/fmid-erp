@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { downloadDocumentPdf, drukDocumentPdfAf } from '../lib/documentPdf'
 
 // Knoppen boven een document op het briefpapier (inkooporder, orderbevestiging,
-// pakbon, factuur). Beide maken dezelfde A4-PDF als de mailbijlage.
-export default function DocumentKnoppen({ gegevens, Document, bestandsnaam }) {
+// pakbon, factuur). Beide maken dezelfde A4-PDF als de mailbijlage. Met
+// `voorbedrukt` wordt afgedrukt zonder kop en voet, voor het gedrukte briefpapier.
+export default function DocumentKnoppen({ gegevens, Document, bestandsnaam, voorbedrukt = false }) {
   const [bezig, setBezig] = useState('')
   const [fout, setFout] = useState(null)
 
@@ -12,7 +13,7 @@ export default function DocumentKnoppen({ gegevens, Document, bestandsnaam }) {
     setFout(null)
     try {
       if (soort === 'download') await downloadDocumentPdf(gegevens, Document, bestandsnaam)
-      else await drukDocumentPdfAf(gegevens, Document)
+      else await drukDocumentPdfAf(voorbedrukt ? { ...gegevens, voorbedrukt } : gegevens, Document)
     } catch (err) {
       setFout(err.message || 'De PDF kon niet gemaakt worden.')
     } finally {
@@ -22,7 +23,8 @@ export default function DocumentKnoppen({ gegevens, Document, bestandsnaam }) {
 
   return (
     <>
-      <div className="afdruk-toolbar" style={{ gap: 8 }}>
+      <div className="afdruk-toolbar" style={{ gap: 8, alignItems: 'center' }}>
+        {voorbedrukt && <span className="hint">Afdrukken is zonder kop en voet: gebruik briefpapier.</span>}
         <button type="button" className="btn btn-secondary" onClick={() => doe('afdrukken')} disabled={!!bezig}>
           {bezig === 'afdrukken' ? 'Bezig…' : 'Afdrukken'}
         </button>
