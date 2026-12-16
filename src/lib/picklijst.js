@@ -544,7 +544,22 @@ function voegOrderToe(lijn, stuk) {
 function lijnenUitVerdeling(gepickt) {
   const map = new Map()
   for (const regel of gepickt) {
-    const stukken = Array.isArray(regel.verdeling) ? regel.verdeling : []
+    const gepicktAantal = Number(regel.aantal) || 0
+    if (gepicktAantal <= 0) continue
+    // Verdeling over orders; ontbreekt die, dan toch één stuk met het gepickte aantal
+    // (anders valt het artikel stil uit de inpaklijst).
+    const stukken =
+      Array.isArray(regel.verdeling) && regel.verdeling.length > 0
+        ? regel.verdeling
+        : [
+            {
+              orderId: regel.orderId || '',
+              ordernummer: (regel.ordernummers && regel.ordernummers[0]) || regel.ordernummer || '',
+              regelId: regel.regelId || '',
+              regelnummer: regel.regelnummer ?? '',
+              aantal: gepicktAantal,
+            },
+          ]
     for (const stuk of stukken) {
       const aantal = Number(stuk.aantal) || 0
       if (aantal <= 0) continue

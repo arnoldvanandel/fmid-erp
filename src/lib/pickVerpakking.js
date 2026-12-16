@@ -396,15 +396,32 @@ export function pasLocatieInvoer(stap, invoer, locSleutel, waarde) {
         locs.filter((l) => l.sleutel !== eerste.sleutel),
         locaties
       )
-      locaties[eerste.sleutel] = invoerVan(rond3(totaal - rest))
+      // Nooit negatief op de eerste locatie; het totaal zakt dan mee.
+      locaties[eerste.sleutel] = invoerVan(rond3(Math.max(0, totaal - rest)))
     }
-    return { ...basis, locaties }
+    const som = somInvoer(locs, locaties)
+    if (loc.isAlternatief) return { ...basis, locaties, bonfixTotaal: invoerVan(som) }
+    return metBonfix(stap, basis, som, locaties)
   }
 
   if (loc.isAlternatief) {
     return { ...basis, locaties, bonfixTotaal: invoerVan(somInvoer(locs, locaties)) }
   }
   return metBonfix(stap, basis, somInvoer(locs, locaties), locaties)
+}
+
+// Locatie leeg tijdens picken (voorraad op 0): dit aantal telt niet mee in het
+// totaal. Niet via pasLocatieInvoer: die houdt het totaal gelijk en kan dan
+// een negatief getal op de eerste locatie zetten.
+export function zetLocatiePickOpNul(stap, invoer, locSleutel) {
+  const basis = invoer || standaardPickInvoer(stap)
+  const loc = (stap.locaties || []).find((l) => l.sleutel === locSleutel)
+  const locaties = { ...basis.locaties, [locSleutel]: '0' }
+  if (!loc) return { ...basis, locaties }
+  const locs = loc.isAlternatief ? bonfixLocaties(stap) : anboLocaties(stap)
+  const som = somInvoer(locs, locaties)
+  if (loc.isAlternatief) return { ...basis, locaties, bonfixTotaal: invoerVan(som) }
+  return metBonfix(stap, basis, som, locaties)
 }
 
 export function pasTotaalInvoer(stap, invoer, sectie, waarde) {

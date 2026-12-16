@@ -120,9 +120,15 @@ export default function InpakMobiel() {
         if (!actief) return
         const voortgang = leesInpakvoortgang(klantId)
         const bekend = new Set(l.lijnen.map((lijn) => lijn.sleutel))
-        setVerdeling(voortgang.verdeling.filter((v) => bekend.has(v.sleutel)))
+        const verdeling = voortgang.verdeling.filter((v) => bekend.has(v.sleutel))
+        setVerdeling(verdeling)
         setDoos(voortgang.doos || '1')
-        setIndex(Math.min(voortgang.index, l.lijnen.length))
+        // Start bij het eerste artikel dat nog niet (volledig) in een doos zit,
+        // niet bij een oude index die het eerste artikel oversloeg.
+        const eersteOpen = l.lijnen.findIndex((lijn) => restAantal(lijn, verdeling) > 1e-6)
+        const start =
+          eersteOpen >= 0 ? eersteOpen : l.lijnen.length > 0 && voortgang.index >= l.lijnen.length ? l.lijnen.length : 0
+        setIndex(start)
         setLijst(l)
       })
       .catch((err) => actief && setError(err.message))

@@ -38,6 +38,7 @@ import {
   vulInkoopInvoer,
   vulLocatieInvoer,
   vulZonderInvoer,
+  zetLocatiePickOpNul,
 } from '../../lib/pickVerpakking'
 import { boekVoorraadMutatie } from '../../lib/voorraad'
 import { PalletBalk, PalletKiezer, PalletVraag, leesActievePallet, schrijfActievePallet } from './PickPallet'
@@ -202,6 +203,14 @@ export default function PicklijstMobiel() {
       }
     }
     if (volgendeIndex >= stappen.length) {
+      // Elke regel moet Bevestig of Overslaan hebben gehad. "Volgende" bewaart
+      // niets; anders ontbreekt die regel op het pickrapport en bij het inpakken.
+      const openIndex = stappen.findIndex((s) => !bevestigd[s.sleutel])
+      if (openIndex >= 0) {
+        setIndex(openIndex)
+        setFout('Bevestig deze regel eerst, of sla over.')
+        return
+      }
       const probleemIndex = stappen.findIndex((s) => controlePickInvoer(s, invoerVanStap(s, bevestigd)))
       if (probleemIndex >= 0) {
         setIndex(probleemIndex)
@@ -298,7 +307,7 @@ export default function PicklijstMobiel() {
       }))
       setGepickt((h) => ({
         ...h,
-        [stap.sleutel]: pasLocatieInvoer(stap, h[stap.sleutel], loc.sleutel, '0'),
+        [stap.sleutel]: zetLocatiePickOpNul(stap, h[stap.sleutel], loc.sleutel),
       }))
       setMelding(`Locatie ${loc.locatieCode} staat op 0.`)
     } catch (err) {
