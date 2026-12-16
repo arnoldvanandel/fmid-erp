@@ -380,12 +380,19 @@ export async function laadDocumentVoorAfdruk(collectie, id) {
   }
 }
 
+// Hoeveel er van een regel nog gefactureerd kan worden. Is er meer geleverd dan
+// besteld, dan telt het geleverde aantal.
+export function nogTeFactureren(regel) {
+  const maximaal = Math.max(Number(regel.aantal) || 0, Number(regel.geleverd) || 0)
+  return Math.max(0, maximaal - (Number(regel.gefactureerd) || 0))
+}
+
 // Status van de order na een levering of factuur, afgeleid uit de regels.
 function statusNa(order, regels) {
   if (order.status === 'geannuleerd') return order.status
   const actief = regels.filter((r) => Number(r.aantal) > 0)
   if (actief.length === 0) return order.status
-  if (actief.every((r) => (Number(r.gefactureerd) || 0) >= Number(r.aantal))) return 'gefactureerd'
+  if (actief.every((r) => nogTeFactureren(r) === 0)) return 'gefactureerd'
   if (actief.every((r) => (Number(r.geleverd) || 0) >= Number(r.aantal))) return 'geleverd'
   if (actief.some((r) => (Number(r.geleverd) || 0) > 0)) return 'deels geleverd'
   return order.status
@@ -400,7 +407,10 @@ function statusNa(order, regels) {
 // niet van de voorraad afboeken). Werkt de regels (geleverd) en de orderstatus
 // bij en boekt de voorraad per locatie af. Alles in één transactie: lukt één
 // onderdeel niet (bijv. onvoldoende voorraad), dan wordt er niets vastgelegd.
-export async function maakPakbon({ verkooporderId, leveringen, leverdatum, gebruiker }) {
+// Meer leveren dan besteld mag alleen voor regels in `overleveren`
+// ({ regelId: geleverd }): het aantal dat al geleverd was toen de gebruiker dit
+// bevestigde. Is er intussen iets geleverd, dan stopt het boeken.
+export async function maakPakbon({ verkooporderId, leveringen, leverdatum, gebruiker, overleveren = {} }) {
   const lijst = (leveringen || []).filter((l) => Number(l.aantal) > 0)
   if (lijst.length === 0) throw new Error('Vul bij minimaal één regel een aantal in.')
   const regelIds = [...new Set(lijst.map((l) => l.regelId))]
@@ -440,8 +450,11 @@ export async function maakPakbon({ verkooporderId, leveringen, leverdatum, gebru
     for (const l of lijst) perRegel[l.regelId] = (perRegel[l.regelId] || 0) + Number(l.aantal)
     for (const [id, n] of Object.entries(perRegel)) {
       const r = regels[id]
-      const open = (Number(r.aantal) || 0) - (Number(r.geleverd) || 0)
-      if (n > open + 1e-9) throw new Error(`${r.artikelnummer}: er staat nog ${open} open; meer leveren kan niet.`)
+      const geleverd = Number(r.geleverd) || 0
+      const open = (Number(r.aantal) || 0) - geleverd
+      if (n > open + 1e-9 && overleveren[id] !== geleverd) {
+        throw new Error(`${r.artikelnummer}: er staat nog ${open} open. Controleer het aantal en maak de pakbon opnieuw.`)
+      }
     }
     const nodigPerStand = {}
     for (const l of lijst) {

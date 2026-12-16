@@ -1,15 +1,16 @@
 import { useState } from 'react'
 import { formatCurrency, formatNumber } from '../../lib/format'
-import { berekenTotalen, btwPercentage, btwVermelding, maakFactuur } from '../../lib/verkooporders'
+import { berekenTotalen, btwPercentage, btwVermelding, maakFactuur, nogTeFactureren } from '../../lib/verkooporders'
 import { prijsNaKorting } from '../../lib/regelkortingen'
 import { BEDRIJF } from '../inkooporders/bedrijf'
 import Modal from '../../components/Modal'
 import { GetalCel } from '../../components/RegelGrid'
 
 // Factuur maken: per regel hoeveel er nu gefactureerd wordt. Standaard wat al
-// geleverd maar nog niet gefactureerd is; je kunt ook vooraf factureren.
+// geleverd maar nog niet gefactureerd is (ook wat te veel geleverd is); je kunt
+// ook vooraf factureren.
 export default function FactuurVenster({ order, regels, kortingVan = (r) => Number(r.korting) || 0, gebruiker, onKlaar }) {
-  const open = regels.filter((r) => (Number(r.gefactureerd) || 0) < Number(r.aantal))
+  const open = regels.filter((r) => nogTeFactureren(r) > 0)
   const [aantallen, setAantallen] = useState(() =>
     Object.fromEntries(
       open.map((r) => [r.id, Math.max(0, (Number(r.geleverd) || 0) - (Number(r.gefactureerd) || 0))])
@@ -34,7 +35,7 @@ export default function FactuurVenster({ order, regels, kortingVan = (r) => Numb
     setFout(null)
     for (const r of open) {
       const n = Number(aantallen[r.id]) || 0
-      const rest = Number(r.aantal) - (Number(r.gefactureerd) || 0)
+      const rest = nogTeFactureren(r)
       if (n < 0 || n > rest) {
         setFout(`${r.artikelnummer}: je kunt maximaal ${formatNumber(rest)} factureren.`)
         return

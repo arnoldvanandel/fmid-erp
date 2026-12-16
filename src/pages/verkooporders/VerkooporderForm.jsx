@@ -13,6 +13,7 @@ import {
   klantEmailadressen,
   laadDocumentVoorAfdruk,
   laadVerkooporderVoorAfdruk,
+  nogTeFactureren,
   verkoopprijsPerStuk,
   verwijderVerkooporder,
   verwijderVerkooporderRegel,
@@ -121,7 +122,7 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
     }))
   )
   const teLeveren = regelsVoorOrder.some((r) => (Number(r.geleverd) || 0) < Number(r.aantal))
-  const teFactureren = regelsVoorOrder.some((r) => (Number(r.gefactureerd) || 0) < Number(r.aantal))
+  const teFactureren = regelsVoorOrder.some((r) => nogTeFactureren(r) > 0)
   const documenten = [
     ...pakbonnen.map((p) => ({ ...p, soort: 'pakbon', nummer: p.pakbonnummer, datumTekst: p.leverdatum })),
     ...facturen.map((f) => ({ ...f, soort: 'factuur', nummer: f.factuurnummer, datumTekst: f.factuurdatum })),

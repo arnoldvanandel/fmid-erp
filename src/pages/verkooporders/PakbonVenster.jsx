@@ -9,6 +9,7 @@ import { GetalCel } from '../../components/RegelGrid'
 // Pakbon maken: per orderregel en per locatie hoeveel er nu geleverd wordt.
 // Voorstel = de picklijst (locaties met voorraad, grootste eerst). BON-picks die
 // nog niet zijn omgeboekt tellen niet mee: die eerst omboeken op de picklijst.
+// Meer leveren dan er openstaat mag, na bevestiging.
 // Na het maken: pakbon afdrukken of mailen.
 export default function PakbonVenster({ order, regels, gebruiker, onMailen, onKlaar }) {
   const [rijen, setRijen] = useState(null)
@@ -59,12 +60,16 @@ export default function PakbonVenster({ order, regels, gebruiker, onMailen, onKl
 
   async function handleMaken() {
     setFout(null)
+    const overleveren = {}
+    const teveel = []
     for (const r of open) {
       const totaal = rijen.filter((x) => x.regelId === r.id).reduce((s, x) => s + (Number(x.aantal) || 0), 0)
       const rest = Number(r.aantal) - (Number(r.geleverd) || 0)
-      if (totaal > rest) {
-        setFout(`${r.artikelnummer}: er staat nog ${formatNumber(rest)} open; je levert er ${formatNumber(totaal)}.`)
-        return
+      if (totaal > rest + 1e-9) {
+        overleveren[r.id] = Number(r.geleverd) || 0
+        teveel.push(
+          `${r.artikelnummer}: nog te leveren ${formatNumber(rest)}, je levert ${formatNumber(totaal)} (${formatNumber(totaal - rest)} te veel)`
+        )
       }
     }
     for (const x of rijen) {
@@ -73,6 +78,7 @@ export default function PakbonVenster({ order, regels, gebruiker, onMailen, onKl
         return
       }
     }
+    if (teveel.length > 0 && !confirm(`Je levert meer dan besteld:\n\n${teveel.join('\n')}\n\nToch de pakbon maken?`)) return
     setBezig(true)
     try {
       const pakbon = await maakPakbon({
@@ -80,6 +86,7 @@ export default function PakbonVenster({ order, regels, gebruiker, onMailen, onKl
         leveringen: rijen.map((x) => ({ regelId: x.regelId, locatieId: x.locatie?.id || '', aantal: Number(x.aantal) || 0 })),
         leverdatum,
         gebruiker,
+        overleveren,
       })
       setGemaakt(pakbon)
     } catch (err) {
@@ -202,7 +209,8 @@ export default function PakbonVenster({ order, regels, gebruiker, onMailen, onKl
       )}
       <p className="hint">
         Voorstel volgens de picklijst. Pas aantallen aan naar wat er gepickt is; 0 = deze regel nu niet leveren. Het
-        restant blijft openstaan voor een volgende pakbon.
+        restant blijft openstaan voor een volgende pakbon. Meer leveren dan besteld kan ook; je krijgt dan eerst een
+        waarschuwing.
       </p>
 
       <div className="modal-actions">
