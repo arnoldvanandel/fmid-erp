@@ -6,9 +6,10 @@ import { logger } from 'firebase-functions'
 import nodemailer from 'nodemailer'
 import { postnlLabel } from './postnlLabel.js'
 import { leverancierOrders, meldGereed } from './leverancier.js'
+import { stickerHerinnering } from './stickerHerinnering.js'
 import { importeerAanvraag, offerteNaarFmitech, orderUitAanvraag } from './fmitech.js'
 
-export { postnlLabel, importeerAanvraag, orderUitAanvraag, offerteNaarFmitech, leverancierOrders, meldGereed }
+export { postnlLabel, importeerAanvraag, orderUitAanvraag, offerteNaarFmitech, leverancierOrders, meldGereed, stickerHerinnering }
 
 initializeApp()
 const db = getFirestore()
@@ -32,8 +33,8 @@ function escapeHtml(tekst) {
 // klant of leverancier.
 // Uitzondering: deze soorten mail (veld `soort` in het mail-document) gaan ook
 // tijdens de testfase direct naar de echte ontvangers. Het rapport van de
-// verkoopmail is intern en gaat nooit naar een klant.
-const BUITEN_TESTFASE = ['inkooporder', 'stickers', 'aanbieding', 'verkoopmail']
+// verkoopmail en de stickerherinnering zijn intern en gaan nooit naar een klant.
+const BUITEN_TESTFASE = ['inkooporder', 'stickers', 'aanbieding', 'verkoopmail', 'stickerherinnering']
 
 function parseEmailLijst(waarde) {
   return String(waarde || '')
