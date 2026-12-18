@@ -202,9 +202,19 @@ export async function bewaarRegistratie(id, { dozen, scans, status, extra } = {}
 }
 
 // Inpakrapport in hetzelfde formaat als het tablet-inpakken, plus de dozen met gewicht.
-export function bouwScanInpakrapport({ klant, lijnen, scans, dozen, gebruiker, registratieId, tekorten }) {
+export function bouwScanInpakrapport({
+  klant,
+  lijnen,
+  scans,
+  dozen,
+  gebruiker,
+  registratieId,
+  tekorten,
+  pickrapportId,
+  pickGepicktOp,
+}) {
   const verdeling = (scans || []).map((s) => ({ sleutel: s.sleutel, doos: String(s.doos), aantal: Number(s.stuks) || 0 }))
-  const rapport = bouwInpakrapport({ klant, lijnen, verdeling, gebruiker })
+  const rapport = bouwInpakrapport({ klant, lijnen, verdeling, gebruiker, pickrapportId, pickGepicktOp })
   return {
     ...rapport,
     methode: 'scan',

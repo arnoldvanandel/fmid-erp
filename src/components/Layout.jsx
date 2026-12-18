@@ -33,6 +33,7 @@ const navItems = [
   { to: '/verkoopmail', label: 'Verkoopmail' },
   { to: '/picklijsten', label: 'Picklijsten', end: true },
   { to: '/picklijsten/rapporten', label: 'Pickrapporten' },
+  { to: '/picklijsten/inpakrapporten', label: 'Inpakrapporten' },
   { to: '/palletbonnen', label: 'Palletbonnen' },
   { to: '/facturen', label: 'Facturen' },
   { to: '/voorraad', label: 'Voorraad', end: true },

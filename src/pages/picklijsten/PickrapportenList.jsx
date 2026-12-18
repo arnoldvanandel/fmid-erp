@@ -20,9 +20,14 @@ export default function PickrapportenList() {
           <h1>Pickrapporten</h1>
           <div className="page-header-sub">Eén rapport per keer dat een picklijst is afgerond</div>
         </div>
-        <Link className="btn btn-secondary" to="/picklijsten">
-          Picklijsten
-        </Link>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <Link className="btn btn-secondary" to="/picklijsten/inpakrapporten">
+            Inpakrapporten
+          </Link>
+          <Link className="btn btn-secondary" to="/picklijsten">
+            Picklijsten
+          </Link>
+        </div>
       </div>
 
       <div className="card">

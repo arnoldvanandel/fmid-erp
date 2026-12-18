@@ -35,6 +35,7 @@ import InpakMobiel from './pages/picklijsten/InpakMobiel'
 import InpakScan from './pages/picklijsten/InpakScan'
 import InpaklijstAfdruk from './pages/picklijsten/InpaklijstAfdruk'
 import InpakrapportAfdruk from './pages/picklijsten/InpakrapportAfdruk'
+import InpakrapportenList from './pages/picklijsten/InpakrapportenList'
 import PalletbonnenList from './pages/palletbonnen/PalletbonnenList'
 import PalletbonInvoer from './pages/palletbonnen/PalletbonInvoer'
 import PalletbonAfdruk from './pages/palletbonnen/PalletbonAfdruk'
@@ -353,6 +354,24 @@ export default function App() {
                 <Layout>
                   <PickrapportenList />
                 </Layout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/picklijsten/inpakrapporten"
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <InpakrapportenList />
+                </Layout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/picklijsten/inpakrapport/:rapportId"
+            element={
+              <ProtectedRoute>
+                <InpakrapportAfdruk />
               </ProtectedRoute>
             }
           />

@@ -361,6 +361,9 @@ export default function PicklijstenList() {
           <Link className="btn btn-secondary" to="/picklijsten/rapporten">
             Pickrapporten
           </Link>
+          <Link className="btn btn-secondary" to="/picklijsten/inpakrapporten">
+            Inpakrapporten
+          </Link>
           <Link className="btn btn-secondary" to="/looproute">
             Looproute / afstanden
           </Link>

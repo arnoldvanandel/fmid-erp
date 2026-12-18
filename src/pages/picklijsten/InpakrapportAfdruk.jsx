@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { formatDateTime, formatNumber } from '../../lib/format'
-import { dozenVanRapport, laadInpakrapport } from '../../lib/inpakrapport'
+import { dozenVanRapport, laadInpakrapport, laadInpakrapportOpId } from '../../lib/inpakrapport'
 import '../inkooporders/afdruk.css'
 
 function aantal(v) {
@@ -33,8 +33,9 @@ function DoosGewicht({ info }) {
 
 // Overzicht van wat ingepakt is: per doos, met picklocatie en verkooporder(s).
 export default function InpakrapportAfdruk() {
-  const { klantId } = useParams()
+  const { klantId: klantIdUitPad, rapportId } = useParams()
   const [rapport, setRapport] = useState(null)
+  const klantId = klantIdUitPad || rapport?.klantId || ''
   const [error, setError] = useState(null)
   const [pdfFout, setPdfFout] = useState(null)
   const [pdfBezig, setPdfBezig] = useState(false)
@@ -79,7 +80,7 @@ export default function InpakrapportAfdruk() {
   useEffect(() => {
     let actief = true
     setError(null)
-    laadInpakrapport(klantId)
+    ;(rapportId ? laadInpakrapportOpId(rapportId) : laadInpakrapport(klantIdUitPad))
       .then((r) => {
         if (!actief) return
         if (!r || !(r.regels || []).length) {
@@ -90,7 +91,7 @@ export default function InpakrapportAfdruk() {
     return () => {
       actief = false
     }
-  }, [klantId])
+  }, [klantIdUitPad, rapportId])
 
   useEffect(() => {
     if (rapport?.klantcode) document.title = `Inpakrapport ${rapport.klantcode}`
@@ -131,9 +132,14 @@ export default function InpakrapportAfdruk() {
         <Link className="btn btn-secondary" to="/picklijsten">
           Terug
         </Link>
-        <Link className="btn btn-secondary" to={`/picklijsten/${encodeURIComponent(klantId)}/inpaklijst`}>
-          Inpaklijst
+        <Link className="btn btn-secondary" to="/picklijsten/inpakrapporten">
+          Inpakrapporten
         </Link>
+        {!rapportId && (
+          <Link className="btn btn-secondary" to={`/picklijsten/${encodeURIComponent(klantId)}/inpaklijst`}>
+            Inpaklijst
+          </Link>
+        )}
         <button type="button" className="btn btn-primary" onClick={downloadPdf} disabled={pdfBezig}>
           {pdfBezig ? 'PDF…' : 'PDF'}
         </button>

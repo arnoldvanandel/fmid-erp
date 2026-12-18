@@ -457,6 +457,8 @@ export default function InpakScan() {
       gebruiker,
       registratieId: voortgang.registratieId,
       tekorten,
+      pickrapportId: lijst.pickrapportId,
+      pickGepicktOp: lijst.gepicktOp,
     })
     schrijfInpakrapportLokaal(rapport)
     try {
@@ -528,8 +530,49 @@ export default function InpakScan() {
               <Link className="btn btn-primary" to={`/picklijsten/${encodeURIComponent(klantId)}/inpakrapport`}>
                 PDF inpakrapport
               </Link>
+              <Link className="btn btn-secondary" to="/picklijsten/inpakrapporten">
+                Inpakrapporten
+              </Link>
               <Link className="btn btn-secondary" to={`/picklijsten/${encodeURIComponent(klantId)}/inpaklijst`}>
                 Inpaklijst
+              </Link>
+              <Link className="btn btn-secondary" to="/picklijsten">
+                Terug naar picklijsten
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (lijst.alIngepakt) {
+    const r = lijst.inpakrapport
+    return (
+      <div className="inpakscan">
+        <Kop klant={lijst.klant} />
+        <div className="inpakscan-inhoud">
+          <div className="card card-pad inpakscan-klaar">
+            <h1>Al ingepakt</h1>
+            <p>
+              Deze pickronde is al ingepakt
+              {r?.ingepaktOp ? ` op ${formatDateTime(r.ingepaktOp)}` : ''}
+              {r?.gebruiker ? ` door ${r.gebruiker}` : ''}. Opnieuw inpakken kan pas als er een nieuwe picklijst is
+              gemaakt en daarop is geboekt.
+            </p>
+            <div className="inpakscan-knoppen">
+              <Link
+                className="btn btn-primary"
+                to={
+                  r?.id
+                    ? `/picklijsten/inpakrapport/${encodeURIComponent(r.id)}`
+                    : `/picklijsten/${encodeURIComponent(klantId)}/inpakrapport`
+                }
+              >
+                Inpakrapport bekijken
+              </Link>
+              <Link className="btn btn-secondary" to="/picklijsten/inpakrapporten">
+                Inpakrapporten
               </Link>
               <Link className="btn btn-secondary" to="/picklijsten">
                 Terug naar picklijsten

@@ -1,6 +1,7 @@
 import { collection, documentId, getDoc, getDocs, doc, limit, query, where } from 'firebase/firestore'
 import { db } from '../firebase'
 import { laadLooproute, sorteerPicksOpLooproute } from './looproute'
+import { alleLijnenIngepakt, inpakrapportVoorPick, pickSleutel, verdelingUitRapport } from './inpakrapport'
 import { laadPickrapport } from './pickrapport'
 import { groepeerPickstappen } from './pickVerpakking'
 import { laadVerkooporderVoorAfdruk } from './verkooporders'
@@ -767,5 +768,24 @@ export async function maakInpaklijst(klantId) {
     }
   }
 
-  return { klant, orders, lijnen, zonderPick: false, gepicktOp: rapport.gepicktOp || '' }
+  // Een pickronde wordt één keer ingepakt. Daarna pas weer na een nieuwe picklijst.
+  const inpakrapport = await inpakrapportVoorPick(rapport)
+  const alIngepakt = Boolean(
+    inpakrapport &&
+      (inpakrapport.pickrapportId
+        ? inpakrapport.afgerond
+        : alleLijnenIngepakt(lijnen, verdelingUitRapport(inpakrapport, lijnen)))
+  )
+
+  return {
+    klant,
+    orders,
+    lijnen,
+    zonderPick: false,
+    gepicktOp: rapport.gepicktOp || '',
+    pickrapportId: rapport.id || '',
+    pick: pickSleutel(rapport.id, rapport.gepicktOp),
+    inpakrapport,
+    alIngepakt,
+  }
 }

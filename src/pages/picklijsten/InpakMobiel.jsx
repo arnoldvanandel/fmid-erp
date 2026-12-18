@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
-import { formatNumber } from '../../lib/format'
+import { formatDateTime, formatNumber } from '../../lib/format'
 import {
+  alleLijnenIngepakt,
   bouwInpakrapport,
   leesAantal,
   leesInpakvoortgang,
@@ -11,8 +12,20 @@ import {
   schrijfInpakvoortgang,
   slaInpakrapportOp,
   toegewezenAantal,
+  verdelingUitRapport,
 } from '../../lib/inpakrapport'
 import { maakInpaklijst } from '../../lib/picklijst'
+
+// Eerste regel vanaf `vanaf` die nog niet (helemaal) in een doos zit; daarna
+// vooraan verder zoeken. Alles ingepakt: lijnen.length.
+function volgendeOpen(lijnen, verdeling, vanaf) {
+  const n = (lijnen || []).length
+  for (let stap = 0; stap < n; stap += 1) {
+    const i = (vanaf + stap) % n
+    if (restAantal(lijnen[i], verdeling) > 1e-6) return i
+  }
+  return n
+}
 
 function aantal(v) {
   return formatNumber(v, Number.isInteger(Number(v)) ? 0 : 2)
@@ -120,15 +133,16 @@ export default function InpakMobiel() {
         if (!actief) return
         const voortgang = leesInpakvoortgang(klantId)
         const bekend = new Set(l.lijnen.map((lijn) => lijn.sleutel))
-        const verdeling = voortgang.verdeling.filter((v) => bekend.has(v.sleutel))
+        // Voortgang van een eerdere pickronde hoort niet bij deze lijst.
+        const zelfdeRonde = Boolean(voortgang.pick) && voortgang.pick === l.pick
+        let verdeling = zelfdeRonde ? voortgang.verdeling.filter((v) => bekend.has(v.sleutel)) : []
+        if (!zelfdeRonde && l.inpakrapport && !l.alIngepakt) {
+          verdeling = verdelingUitRapport(l.inpakrapport, l.lijnen)
+          if (verdeling.length) setMelding('Wat al in het inpakrapport stond, zit al in de dozen. Pak de rest in.')
+        }
         setVerdeling(verdeling)
-        setDoos(voortgang.doos || '1')
-        // Start bij het eerste artikel dat nog niet (volledig) in een doos zit,
-        // niet bij een oude index die het eerste artikel oversloeg.
-        const eersteOpen = l.lijnen.findIndex((lijn) => restAantal(lijn, verdeling) > 1e-6)
-        const start =
-          eersteOpen >= 0 ? eersteOpen : l.lijnen.length > 0 && voortgang.index >= l.lijnen.length ? l.lijnen.length : 0
-        setIndex(start)
+        setDoos(zelfdeRonde ? voortgang.doos || '1' : '1')
+        setIndex(volgendeOpen(l.lijnen, verdeling, 0))
         setLijst(l)
       })
       .catch((err) => actief && setError(err.message))
@@ -138,8 +152,8 @@ export default function InpakMobiel() {
   }, [klantId])
 
   useEffect(() => {
-    if (!lijst) return
-    schrijfInpakvoortgang(klantId, { index, verdeling, doos })
+    if (!lijst || lijst.alIngepakt) return
+    schrijfInpakvoortgang(klantId, { index, verdeling, doos, pick: lijst.pick || '' })
   }, [klantId, lijst, index, verdeling, doos])
 
   useEffect(() => {
@@ -153,8 +167,19 @@ export default function InpakMobiel() {
   const lijn = lijst?.lijnen?.[index] || null
   const rest = lijn ? restAantal(lijn, verdeling) : 0
   const toegewezen = lijn ? toegewezenAantal(verdeling, lijn.sleutel) : 0
-  const klaar = Boolean(lijst && lijst.lijnen.length > 0 && index >= lijst.lijnen.length)
+  const allesIngepakt = Boolean(lijst && alleLijnenIngepakt(lijst.lijnen, verdeling))
+  const klaar = Boolean(lijst && allesIngepakt && index >= lijst.lijnen.length)
   const leeg = Boolean(lijst && lijst.lijnen.length === 0)
+  const nogOpen = lijst ? lijst.lijnen.filter((l) => restAantal(l, verdeling) > 1e-6) : []
+
+  // Voorbij het laatste item terwijl er nog iets open staat: terug naar dat item.
+  useEffect(() => {
+    if (!lijst || lijst.alIngepakt || allesIngepakt || index < lijst.lijnen.length) return
+    const i = volgendeOpen(lijst.lijnen, verdeling, 0)
+    setIndex(i)
+    const open = lijst.lijnen[i]
+    if (open) setMelding(`${open.artikelnummer} is nog niet ingepakt.`)
+  }, [lijst, allesIngepakt, index, verdeling])
 
   useEffect(() => {
     if (!lijn) return
@@ -171,6 +196,8 @@ export default function InpakMobiel() {
       lijnen: lijst.lijnen,
       verdeling,
       gebruiker: profile?.naam || profile?.email || '',
+      pickrapportId: lijst.pickrapportId,
+      pickGepicktOp: lijst.gepicktOp,
     })
     schrijfInpakrapportLokaal(gemaakt)
     setRapportFout(null)
@@ -205,11 +232,21 @@ export default function InpakMobiel() {
       return
     }
     const over = nog - stuks
-    setVerdeling((huidig) => [...huidig, { sleutel: lijn.sleutel, doos: doosNr, aantal: stuks }])
+    const nieuw = [...verdeling, { sleutel: lijn.sleutel, doos: doosNr, aantal: stuks }]
+    setVerdeling(nieuw)
     setFout(null)
     setMelding(null)
     setBewerking(null)
-    if (over <= 1e-6) setIndex((i) => i + 1)
+    if (over <= 1e-6) setIndex(volgendeOpen(lijst.lijnen, nieuw, index + 1))
+  }
+
+  function naarItem(sleutel) {
+    const i = lijst?.lijnen?.findIndex((l) => l.sleutel === sleutel) ?? -1
+    if (i < 0) return
+    setIndex(i)
+    setFout(null)
+    setMelding(null)
+    setBewerking(null)
   }
 
   function zetDoos(waarde) {
@@ -317,27 +354,19 @@ export default function InpakMobiel() {
       setIndex(index + 1)
       return
     }
-    // Op het laatste item: afronden als alles in een doos zit, anders terug naar het begin.
-    if (lijst.lijnen.every((l) => restAantal(l, verdeling) <= 1e-6)) {
+    // Op het laatste item: afronden als alles in een doos zit, anders naar wat nog open staat.
+    if (allesIngepakt) {
       setIndex(n)
       return
     }
-    setIndex(0)
-  }
-
-  function opnieuw() {
-    setVerdeling([])
-    setIndex(0)
-    setDoos('1')
-    setFout(null)
-    setMelding(null)
-    setBewerking(null)
-    setRapportFout(null)
+    const i = volgendeOpen(lijst.lijnen, verdeling, 0)
+    setIndex(i)
+    setMelding(`${lijst.lijnen[i].artikelnummer} is nog niet ingepakt.`)
   }
 
   function openInpakrapport() {
-    bewaarRapport()
-    navigate(`/picklijsten/${encodeURIComponent(klantId)}/inpakrapport`)
+    const gemaakt = bewaarRapport()
+    navigate(gemaakt?.id ? `/picklijsten/inpakrapport/${encodeURIComponent(gemaakt.id)}` : `/picklijsten/${encodeURIComponent(klantId)}/inpakrapport`)
   }
 
   if (error) {
@@ -362,7 +391,19 @@ export default function InpakMobiel() {
     )
   }
 
+  if (lijst.alIngepakt) {
+    return (
+      <div className="pick-mobiel">
+        <Kop klant={lijst.klant} />
+        <div className="pick-mobiel-inhoud">
+          <AlIngepakt rapport={lijst.inpakrapport} klantId={klantId} />
+        </div>
+      </div>
+    )
+  }
+
   const dozen = dozenLijst(lijst.lijnen, verdeling, doos)
+  const andereOpen = nogOpen.filter((l) => l.sleutel !== lijn?.sleutel)
 
   return (
     <div className="pick-mobiel">
@@ -388,7 +429,6 @@ export default function InpakMobiel() {
             bewerking={bewerking}
             onRapport={openInpakrapport}
             onVorige={vorigeItem}
-            onOpnieuw={opnieuw}
             onWijzig={startWijzig}
             onBewerk={(deel) => setBewerking((h) => (h ? { ...h, ...deel } : h))}
             onBewaar={bewaarWijziging}
@@ -397,6 +437,8 @@ export default function InpakMobiel() {
             fout={fout}
           />
         ) : (
+          <>
+          {andereOpen.length > 0 && <NogInTePakken lijnen={andereOpen} verdeling={verdeling} onKies={naarItem} />}
           <Dozen
             dozen={dozen}
             huidige={String(doos).trim()}
@@ -409,6 +451,7 @@ export default function InpakMobiel() {
             onUitDoos={uitDeDoos}
             onAnnuleer={() => setBewerking(null)}
           />
+          </>
         )}
       </div>
 
@@ -445,10 +488,7 @@ export default function InpakMobiel() {
               Volgende doos
             </button>
             <button type="button" className="btn btn-secondary" onClick={volgendeItem}>
-              {index >= lijst.lijnen.length - 1 &&
-              lijst.lijnen.every((l) => restAantal(l, verdeling) <= 1e-6)
-                ? 'Afronden'
-                : 'Volgende item'}
+              {index >= lijst.lijnen.length - 1 && allesIngepakt ? 'Afronden' : 'Volgende item'}
             </button>
           </div>
           {rest > 1e-6 && (
@@ -632,6 +672,59 @@ function Dozen({ dozen, huidige, bewerking, kiesbaar = false, onKies, onWijzig, 
   )
 }
 
+function NogInTePakken({ lijnen, verdeling, onKies }) {
+  return (
+    <section className="inpak-doos-blok">
+      <div className="inpak-doos-kopregel">
+        <strong>Nog in te pakken ({lijnen.length})</strong>
+      </div>
+      {lijnen.map((l) => (
+        <div key={l.sleutel} className="inpak-doos-regel">
+          <div className="inpak-doos-regel-kop">
+            <div>
+              <strong>{l.artikelnummer}</strong>
+              <div className="inpak-doos-meta">
+                nog {aantal(restAantal(l, verdeling))} {l.eenheid} · {orderTekst(l)}
+              </div>
+            </div>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => onKies(l.sleutel)}>
+              Naar dit item
+            </button>
+          </div>
+        </div>
+      ))}
+    </section>
+  )
+}
+
+function AlIngepakt({ rapport, klantId }) {
+  const rapportPad = rapport?.id
+    ? `/picklijsten/inpakrapport/${encodeURIComponent(rapport.id)}`
+    : `/picklijsten/${encodeURIComponent(klantId)}/inpakrapport`
+  return (
+    <div className="pick-mobiel-klaar">
+      <h1>Al ingepakt</h1>
+      <p>
+        Deze pickronde is al ingepakt
+        {rapport?.ingepaktOp ? ` op ${formatDateTime(rapport.ingepaktOp)}` : ''}
+        {rapport?.gebruiker ? ` door ${rapport.gebruiker}` : ''}. Opnieuw inpakken kan pas als er een nieuwe picklijst
+        is gemaakt en daarop is geboekt.
+      </p>
+      <div className="pick-mobiel-klaar-acties">
+        <Link className="btn btn-primary" to={rapportPad}>
+          Inpakrapport bekijken
+        </Link>
+        <Link className="btn btn-secondary" to="/picklijsten/inpakrapporten">
+          Inpakrapporten
+        </Link>
+        <Link className="btn btn-secondary" to="/picklijsten">
+          Terug naar picklijsten
+        </Link>
+      </div>
+    </div>
+  )
+}
+
 function Leeg({ zonderPick, klantId }) {
   return (
     <div className="pick-mobiel-klaar">
@@ -663,7 +756,6 @@ function Klaar({
   fout,
   onRapport,
   onVorige,
-  onOpnieuw,
   onWijzig,
   onBewerk,
   onBewaar,
@@ -690,9 +782,9 @@ function Klaar({
         <button type="button" className="btn btn-secondary" onClick={onVorige}>
           Laatste item
         </button>
-        <button type="button" className="btn btn-secondary" onClick={onOpnieuw}>
-          Opnieuw
-        </button>
+        <Link className="btn btn-secondary" to="/picklijsten/inpakrapporten">
+          Inpakrapporten
+        </Link>
         <Link className="btn btn-secondary" to="/picklijsten">
           Terug naar picklijsten
         </Link>
