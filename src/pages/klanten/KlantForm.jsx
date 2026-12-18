@@ -183,8 +183,8 @@ export default function KlantForm({ klant, onDone }) {
       setError('Klantnummer en naam zijn verplicht.')
       return
     }
-    if (form.btwGroep === 'EU-IC' && !form.btwNummer.trim()) {
-      setError('Bij BTW-groep EU-IC (BTW nr. bekend) is het BTW-nummer verplicht.')
+    if ((form.btwGroep === 'EU-IC' || form.btwGroep === 'NL-verlegd') && !form.btwNummer.trim()) {
+      setError(`Bij BTW-groep ${form.btwGroep} is het BTW-nummer verplicht.`)
       setActiveTab('betaling')
       return
     }
@@ -550,7 +550,7 @@ export default function KlantForm({ klant, onDone }) {
                   type="text"
                   value={form.btwNummer}
                   onChange={(e) => set('btwNummer', e.target.value)}
-                  placeholder={form.btwGroep === 'EU-IC' ? 'Verplicht bij EU-IC' : ''}
+                  placeholder={form.btwGroep === 'EU-IC' || form.btwGroep === 'NL-verlegd' ? `Verplicht bij ${form.btwGroep}` : ''}
                 />
               </div>
             </div>

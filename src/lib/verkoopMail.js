@@ -1,4 +1,4 @@
-import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/firestore'
+import { addDoc, collection, doc, getDoc, serverTimestamp, updateDoc } from 'firebase/firestore'
 import { db } from '../firebase'
 import VerkoopDocument from '../pages/verkooporders/VerkoopDocument'
 import { BOEKHOUDING_EMAILS } from '../pages/inkooporders/bedrijf'
@@ -52,18 +52,26 @@ export function documentTitel(gegevens) {
   return `${(TITELS[taal] || TITELS.nl)[gegevens.soort]} ${documentNummer(gegevens)}`
 }
 
-// De PDF, en bij een factuur ook het XML-bestand.
+// Soort XML-bestand (NLCIUS of Peppol), in te stellen onder Administratie.
+async function xmlProfiel() {
+  const snap = await getDoc(doc(db, 'instellingen', 'algemeen'))
+  return snap.data()?.factuurXmlProfiel === 'peppol' ? 'peppol' : 'nlcius'
+}
+
+// De PDF, en bij een factuur ook het XML-bestand (met de PDF erin).
 async function maakBijlagen(gegevens) {
   const titel = documentTitel(gegevens)
+  const pdf = await maakPdfBase64(gegevens, VerkoopDocument)
   return [
-    {
-      filename: `${titel}.pdf`,
-      content: await maakPdfBase64(gegevens, VerkoopDocument),
-      encoding: 'base64',
-      contentType: 'application/pdf',
-    },
+    { filename: `${titel}.pdf`, content: pdf, encoding: 'base64', contentType: 'application/pdf' },
     ...(gegevens.soort === 'factuur'
-      ? [{ filename: `${titel}.xml`, content: maakFactuurXml(gegevens), contentType: 'application/xml' }]
+      ? [
+          {
+            filename: `${titel}.xml`,
+            content: maakFactuurXml({ ...gegevens, profiel: await xmlProfiel(), pdfBase64: pdf }),
+            contentType: 'application/xml',
+          },
+        ]
       : []),
   ]
 }

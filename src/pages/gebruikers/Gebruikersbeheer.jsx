@@ -12,6 +12,7 @@ import {
   leesMontageMargeTabel,
 } from '../../lib/montage'
 import { ROL_LABELS } from '../../lib/rollen'
+import { XML_PROFIELEN } from '../../lib/factuurXml'
 
 const ROL_BADGES = {
   wachtend: 'badge-warning',
@@ -111,6 +112,52 @@ function TestfaseInstelling() {
               Testfase aanzetten
             </button>
           )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// Soort XML-bestand bij een factuur: NLCIUS (standaard) of Peppol BIS Billing 3.0.
+function FactuurXmlInstelling() {
+  const { profile } = useAuth()
+  const { instellingen, loading } = useInstellingen()
+  const [bezig, setBezig] = useState(false)
+  const [fout, setFout] = useState(null)
+  const profiel = instellingen.factuurXmlProfiel === 'peppol' ? 'peppol' : 'nlcius'
+
+  async function wijzig(nieuw) {
+    setFout(null)
+    setBezig(true)
+    try {
+      await wijzigInstellingen({ factuurXmlProfiel: nieuw }, profile?.naam || profile?.email)
+    } catch (err) {
+      setFout(err.message)
+    } finally {
+      setBezig(false)
+    }
+  }
+
+  return (
+    <div className="card card-pad" style={{ marginBottom: 20 }}>
+      <h2 style={{ marginTop: 0 }}>E-factuur (XML)</h2>
+      {fout && <div className="banner banner-danger">{fout}</div>}
+      <div className="field" style={{ maxWidth: 420 }}>
+        <label htmlFor="factuur-xml-profiel">Soort XML-bestand bij een factuur</label>
+        <select
+          id="factuur-xml-profiel"
+          value={profiel}
+          onChange={(e) => wijzig(e.target.value)}
+          disabled={bezig || loading}
+        >
+          {Object.entries(XML_PROFIELEN).map(([code, naam]) => (
+            <option key={code} value={code}>
+              {naam}
+            </option>
+          ))}
+        </select>
+        <div className="hint">
+          Geldt voor elk XML-bestand dat vanaf nu wordt gemaild, ook bij eerder gemaakte facturen.
         </div>
       </div>
     </div>
@@ -267,11 +314,12 @@ export default function Gebruikersbeheer() {
       <div className="page-header">
         <div>
           <h1>Administratie</h1>
-          <div className="page-header-sub">Gebruikers, testfase en montage-instellingen</div>
+          <div className="page-header-sub">Gebruikers, testfase, e-factuur en montage-instellingen</div>
         </div>
       </div>
 
       <TestfaseInstelling />
+      <FactuurXmlInstelling />
       <MontageMargeInstelling />
 
       <div className="banner banner-info">

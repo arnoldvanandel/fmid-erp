@@ -129,8 +129,19 @@ const BTW_TARIEF = { Hoog: 21, Laag: 9, Nul: 0, Vrijgesteld: 0 }
 // BTW-percentage van een regel: bij intracommunautaire levering (EU-IC) en
 // export buiten de EU 0%, anders het tarief van het artikel.
 export function btwPercentage(btwGroepArtikel, btwGroepKlant) {
-  if (btwGroepKlant === 'EU-IC' || btwGroepKlant === 'Non-EU') return 0
+  if (btwGroepKlant === 'EU-IC' || btwGroepKlant === 'Non-EU' || btwGroepKlant === 'NL-verlegd') return 0
   return BTW_TARIEF[btwGroepArtikel] ?? 21
+}
+
+// BTW-categorie van een regel volgens EN 16931, voor het XML-bestand:
+// S = belast (21%/9%), Z = nultarief, E = vrijgesteld, AE = BTW verlegd,
+// K = intracommunautaire levering, G = export buiten de EU.
+export function btwCategorie(btwGroepArtikel, btwGroepKlant) {
+  if (btwGroepKlant === 'EU-IC') return 'K'
+  if (btwGroepKlant === 'Non-EU') return 'G'
+  if (btwGroepKlant === 'NL-verlegd') return 'AE'
+  if (btwGroepArtikel === 'Vrijgesteld') return 'E'
+  return btwPercentage(btwGroepArtikel, btwGroepKlant) > 0 ? 'S' : 'Z'
 }
 
 // Tekst op de factuur bij 0% BTW vanwege de klant.
@@ -140,6 +151,11 @@ export function btwVermelding(btwGroepKlant, taal = 'nl') {
       nl: 'BTW verlegd — intracommunautaire levering (art. 138 Richtlijn 2006/112/EG)',
       de: 'Steuerschuldnerschaft des Leistungsempfängers — innergemeinschaftliche Lieferung (Art. 138 MwStSystRL)',
       en: 'VAT reverse charge — intra-Community supply (Art. 138 Directive 2006/112/EC)',
+    },
+    'NL-verlegd': {
+      nl: 'BTW verlegd',
+      de: 'Steuerschuldnerschaft des Leistungsempfängers',
+      en: 'VAT reverse charge',
     },
     'Non-EU': {
       nl: 'Export buiten de EU — 0% BTW',
@@ -583,6 +599,8 @@ export async function maakFactuur({ verkooporderId, aantallen, factuurdatum, geb
     const orderSnap = await tx.get(orderRef)
     if (!orderSnap.exists()) throw new Error('Verkooporder niet gevonden.')
     const order = orderSnap.data()
+    // Het KvK-nummer van de klant komt vast op de factuur (voor het XML-bestand).
+    const klantSnap = order.klantId ? await tx.get(doc(db, 'klanten', order.klantId)) : null
     const alleRegels = await laadRegels(verkooporderId)
     const regelSnaps = await Promise.all(regelIds.map((id) => tx.get(doc(db, 'verkooporderregels', id))))
 
@@ -605,6 +623,7 @@ export async function maakFactuur({ verkooporderId, aantallen, factuurdatum, geb
         prijs: prijsNaKorting(r.prijs, korting),
         bedrag: regelBedrag(n, r.prijs, korting),
         btwPercentage: btwPercentage(r.btwGroep, order.btwGroep),
+        btwCategorie: btwCategorie(r.btwGroep, order.btwGroep),
       })
     }
     const totalen = berekenTotalen(factuurRegels)
@@ -624,6 +643,7 @@ export async function maakFactuur({ verkooporderId, aantallen, factuurdatum, geb
       referentie: order.referentie || '',
       btwGroep: order.btwGroep || 'NL',
       btwNummer: order.btwNummer || '',
+      kvkNummer: (klantSnap?.exists() && klantSnap.data().kvkNummer) || '',
       valuta: order.valuta || 'EUR',
       taal: order.taal || 'nl',
       factuurdatum: datum,

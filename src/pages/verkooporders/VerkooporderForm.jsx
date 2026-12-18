@@ -860,6 +860,7 @@ export default function VerkooporderForm({ verkooporder: begin, onDone }) {
       {venster === 'factuur' && (
         <FactuurVenster
           order={order}
+          klant={klant}
           regels={regelsVoorOrder}
           kortingVan={kortingVan}
           gebruiker={gebruiker}

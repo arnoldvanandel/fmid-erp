@@ -2,6 +2,7 @@
 
 export const BTW_GROEPEN = {
   NL: 'BTW NL',
+  'NL-verlegd': 'BTW NL verlegd',
   DE: 'Duitse BTW (16%)',
   'EU-IC': 'BTW EU BTW nr. bekend',
   'EU-belast': 'BTW EU BTW nr. onbekend',

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { formatCurrency, formatNumber } from '../../lib/format'
 import { berekenTotalen, btwPercentage, btwVermelding, maakFactuur, nogTeFactureren } from '../../lib/verkooporders'
 import { prijsNaKorting } from '../../lib/regelkortingen'
-import { factuurXmlProbleem } from '../../lib/factuurXml'
+import { factuurXmlProbleem, factuurXmlWaarschuwingen } from '../../lib/factuurXml'
 import { BEDRIJF, BOEKHOUDING_EMAILS } from '../inkooporders/bedrijf'
 import Modal from '../../components/Modal'
 import { GetalCel } from '../../components/RegelGrid'
@@ -10,7 +10,7 @@ import { GetalCel } from '../../components/RegelGrid'
 // Factuur maken: per regel hoeveel er nu gefactureerd wordt. Standaard wat al
 // geleverd maar nog niet gefactureerd is (ook wat te veel geleverd is); je kunt
 // ook vooraf factureren.
-export default function FactuurVenster({ order, regels, kortingVan = (r) => Number(r.korting) || 0, gebruiker, onKlaar }) {
+export default function FactuurVenster({ order, klant, regels, kortingVan = (r) => Number(r.korting) || 0, gebruiker, onKlaar }) {
   const open = regels.filter((r) => nogTeFactureren(r) > 0)
   const [aantallen, setAantallen] = useState(() =>
     Object.fromEntries(
@@ -31,6 +31,7 @@ export default function FactuurVenster({ order, regels, kortingVan = (r) => Numb
   )
   const vermelding = btwVermelding(order.btwGroep)
   const bedrijfsgegevensOntbreken = !BEDRIJF.btwNummer || !BEDRIJF.kvkNummer || !BEDRIJF.iban
+  const xmlWaarschuwingen = factuurXmlWaarschuwingen(order, klant)
 
   async function handleMaken() {
     setFout(null)
@@ -43,6 +44,7 @@ export default function FactuurVenster({ order, regels, kortingVan = (r) => Numb
       }
     }
     if (order.btwGroep === 'EU-IC' && !order.btwNummer) {
+      // Intracommunautaire levering (categorie K): BTW-nummer van de klant verplicht.
       setFout('Bij BTW verlegd (EU-IC) moet het BTW-nummer van de klant op de factuur. Vul het in bij de klant.')
       return
     }
@@ -74,6 +76,11 @@ export default function FactuurVenster({ order, regels, kortingVan = (r) => Numb
           Laat ze invullen in BEDRIJF (src/pages/inkooporders/bedrijf.js).
         </div>
       )}
+      {xmlWaarschuwingen.map((w) => (
+        <div key={w} className="banner banner-warning">
+          {w}
+        </div>
+      ))}
 
       <div className="field-row">
         <div className="field" style={{ maxWidth: 200 }}>
