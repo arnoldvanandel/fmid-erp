@@ -1,28 +1,32 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { doc, getDoc } from 'firebase/firestore'
 import { db } from '../../firebase'
 import { haalArtikelOpBarcode, zoekArtikelen } from '../../lib/artikelZoeken'
 import {
   LABEL_KLANTEN,
-  artikelSleutel,
   artikelenVoorKlant,
   bewaarPrinterNaam,
   drukElementAf,
+  exacteLabelRegels,
   familieVan,
+  filterLabelRegels,
   haalPrintersOp,
   klantVanSoort,
   loopbackStatus,
   labelDatum,
+  labelRegels,
+  labelSleutel,
   laadLabelcatalogus,
   locatieUrl,
   printerNaam,
+  sorteerLabelRegels,
   verpakkingVan,
   vergelijkArtikelnummer,
   zetAnboPrinter,
   zetPrinterVast,
-  zoekLabelgegevens,
 } from '../../lib/labels'
+import { LabelTabel } from './LabelTabel'
 import { LabelVel } from './LabelVel'
 import { useAuth } from '../../contexts/AuthContext'
 import { haalLeverancierOrdersOp } from '../../lib/leverancier'
@@ -35,9 +39,11 @@ export default function Labels() {
   // rol dicht.
   const { isLeverancier } = useAuth()
   const voorbeeld = useRef(null)
+  const zoekveld = useRef(null)
   const [term, setTerm] = useState('')
   const [klant, setKlant] = useState('')
   const [catalogus, setCatalogus] = useState([])
+  const [geladen, setGeladen] = useState(false)
   const [treffers, setTreffers] = useState([])
   const [artikel, setArtikel] = useState(null)
   const [labelIndex, setLabelIndex] = useState(0)
@@ -56,13 +62,24 @@ export default function Labels() {
   const [verbindingFout, setVerbindingFout] = useState(null)
   const [melding, setMelding] = useState(null)
 
-  const artikelen = useMemo(
-    () => (isLeverancier ? catalogus.filter((a) => a.labels?.length) : artikelenVoorKlant(catalogus, klant)),
-    [catalogus, klant, isLeverancier]
-  )
   const zonderStickers = isLeverancier ? catalogus.filter((a) => !a.labels?.length) : []
-  const gekozenSleutel = isLeverancier ? artikel?.sleutel : artikelSleutel(artikel)
-  const dropdownWaarde = artikelen.some((a) => a.sleutel === gekozenSleutel) ? gekozenSleutel : ''
+  const alleRegels = useMemo(() => {
+    const artikelen = isLeverancier
+      ? catalogus
+      : LABEL_KLANTEN.flatMap((k) => artikelenVoorKlant(catalogus, k.id))
+    return sorteerLabelRegels(labelRegels(artikelen))
+  }, [catalogus, isLeverancier])
+  const klantRegels = useMemo(
+    () => (klant ? alleRegels.filter((r) => r.klant === klant) : alleRegels),
+    [alleRegels, klant]
+  )
+  const zoekterm = useDeferredValue(term)
+  const regels = useMemo(() => filterLabelRegels(klantRegels, zoekterm), [klantRegels, zoekterm])
+  // Niets bij deze klant: laat zien of het label wel bij een andere klant staat.
+  const elders = useMemo(
+    () => (klant && regels.length === 0 ? filterLabelRegels(alleRegels, zoekterm).length : 0),
+    [alleRegels, klant, regels, zoekterm]
+  )
 
   const labels = artikel?.labels || []
   const label = labels[labelIndex] || null
@@ -91,6 +108,9 @@ export default function Labels() {
       })
       .catch((e) => {
         if (!weg) setFout(e.message)
+      })
+      .finally(() => {
+        if (!weg) setGeladen(true)
       })
     return () => {
       weg = true
@@ -200,60 +220,56 @@ export default function Labels() {
     }
   }
 
-  function kiesArtikel(volgende) {
+  function kiesArtikel(volgende, index = 0) {
     setArtikel(volgende)
-    setLabelIndex(0)
+    setLabelIndex(index)
     setTreffers([])
     setMelding(null)
-    const bijKlant = klantVanSoort(volgende.labels?.[0]?.soort)
-    if (bijKlant) setKlant(bijKlant)
+    // Staat er een klantfilter aan, dan schuift dat mee naar de klant van dit label.
+    const bijKlant = klantVanSoort(volgende.labels?.[index]?.soort)
+    if (bijKlant) setKlant((huidig) => (huidig ? bijKlant : huidig))
     setFout(volgende.labels?.length ? null : 'Dit artikel heeft geen labelgegevens.')
   }
 
+  const kiesRegel = useCallback((regel) => kiesArtikel(regel.artikel, regel.index), [])
+
   function kiesKlant(id) {
     setKlant(id)
+    setArtikel(null)
     setTreffers([])
     setFout(null)
     setMelding(null)
-    const lijst = artikelenVoorKlant(catalogus, id)
-    if (lijst.length === 1) {
-      kiesArtikel(lijst[0])
-      return
-    }
-    setArtikel(null)
-    setLabelIndex(0)
   }
 
-  function kiesUitLijst(sleutel) {
-    const gekozen = artikelen.find((a) => a.sleutel === sleutel)
-    if (gekozen) kiesArtikel(gekozen)
-  }
-
-  async function zoek(e) {
-    e?.preventDefault()
+  // Enter of een scan: kiest het label als er maar één artikel past. Anders blijft de
+  // gefilterde tabel staan om uit te kiezen. Wat niet in de labellijst staat, wordt
+  // nog bij de artikelen in ERP gezocht.
+  async function zoek() {
     const waarde = term.trim()
     if (!waarde) return
-    setBezig(true)
+    zoekveld.current?.select()
+    // Het vorige label weg, zodat je na een mislukte scan niet het verkeerde afdrukt.
+    setArtikel(null)
     setFout(null)
     setMelding(null)
-    if (isLeverancier) {
-      const q = waarde.toLowerCase()
-      const gevonden = artikelen.filter(
-        (a) =>
-          a.labels.some((l) => String(l.barcode) === waarde) ||
-          String(a.artikelnummer).toLowerCase().includes(q) ||
-          String(a.naam).toLowerCase().includes(q)
-      )
-      if (gevonden.length === 1) kiesArtikel(gevonden[0])
-      else if (gevonden.length > 1) setTreffers(gevonden)
-      else setFout(`"${waarde}" staat niet op een open inkooporder.`)
-      setBezig(false)
+    setTreffers([])
+    for (const lijst of [klantRegels, alleRegels]) {
+      const exact = exacteLabelRegels(lijst, waarde)
+      const gevonden = exact.length ? exact : filterLabelRegels(lijst, waarde)
+      if (!gevonden.length) continue
+      if (gevonden.every((r) => r.artikel === gevonden[0].artikel)) kiesRegel(gevonden[0])
+      else if (lijst !== klantRegels) setKlant('')
       return
     }
+    if (isLeverancier) {
+      setFout(`"${waarde}" staat niet op een open inkooporder.`)
+      return
+    }
+    setBezig(true)
     try {
       const direct = await haalArtikelOpBarcode(waarde)
       if (direct?.labels?.length) {
-        kiesArtikel(direct)
+        kiesArtikel(direct, Math.max(0, direct.labels.findIndex((l) => String(l.barcode) === waarde)))
         return
       }
       const lijst = (await zoekArtikelen(waarde, { max: 12 })).filter((a) => a.labels?.length)
@@ -263,28 +279,6 @@ export default function Labels() {
       }
       if (lijst.length > 1) {
         setTreffers([...lijst].sort((a, b) => vergelijkArtikelnummer(a.artikelnummer, b.artikelnummer)))
-        return
-      }
-      const { default: gegevens } = await import('../../../scripts/labelgegevens.json')
-      const groepen = zoekLabelgegevens(waarde, gegevens)
-      if (groepen.length === 1) {
-        const groep = groepen[0]
-        kiesArtikel({
-          artikelnummer: groep[0].artNr || groep[0].id,
-          naam: groep[0].nl1 || '',
-          labels: groep,
-        })
-        return
-      }
-      if (groepen.length > 1) {
-        setTreffers(
-          groepen.map((groep) => ({
-            id: groep[0].id || groep[0].barcode,
-            artikelnummer: groep[0].artNr || groep[0].id,
-            naam: groep[0].nl1 || '',
-            labels: groep,
-          })).sort((a, b) => vergelijkArtikelnummer(a.artikelnummer, b.artikelnummer))
-        )
         return
       }
       setFout(direct ? 'Dit artikel heeft geen labelgegevens.' : `Geen label voor "${waarde}".`)
@@ -325,177 +319,36 @@ export default function Labels() {
 
   return (
     <div className="content label-pagina">
-      <div className="label-werk">
+      <div className="page-header">
         <div>
-          <div className="page-header">
-            <div>
-              <h1>Labels</h1>
-              <div className="page-header-sub">Verpakkingslabels afdrukken</div>
-            </div>
-          </div>
+          <h1>Labels</h1>
+          <div className="page-header-sub">Verpakkingslabels afdrukken</div>
+        </div>
+      </div>
 
-          <div className="card" style={{ marginBottom: 16 }}>
-            <div className="card-pad">
-              {vast && !wijzigen ? (
-                <div className="label-balk">
-                  <div>
-                    <div className="hint">Labelprinter op deze pc</div>
-                    <strong>{vast}</strong>
-                  </div>
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setWijzigen(true)}>
-                    Wijzigen
-                  </button>
-                </div>
-              ) : (
-                <div className="label-balk">
-                  <div className="field">
-                    <label htmlFor="label-printer">Labelprinter op deze pc</label>
-                    <select
-                      id="label-printer"
-                      value={printer}
-                      onChange={(e) => kiesPrinter(e.target.value)}
-                      disabled={service !== 'klaar'}
-                    >
-                      <option value="">
-                        {service === 'klaar' ? 'Kies een printer' : service === 'bezig' ? 'Printers laden…' : 'Nog geen printers'}
-                      </option>
-                      {printer && !printers.includes(printer) && <option value={printer}>{printer}</option>}
-                      {printers.map((naam) => (
-                        <option key={naam} value={naam}>
-                          {naam}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={vastzetten}
-                    disabled={service !== 'klaar' || !printer.trim() || bezigVast}
-                  >
-                    {bezigVast ? 'Bezig…' : 'Vastzetten'}
-                  </button>
-                  {vast && (
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setWijzigen(false)}>
-                      Annuleren
-                    </button>
-                  )}
-                </div>
-              )}
-              {service === 'wacht' && (
-                <div className="banner banner-warning" style={{ marginTop: 12 }}>
-                  Klik op Printers zoeken. Chrome vraagt dan of FMID de labelprinter op deze pc mag bereiken. Kies
-                  Toestaan. Laat het venster met <code>node scripts/labelprinter.mjs</code> openstaan.
-                  <div>
-                    <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 8 }} onClick={printersOphalen}>
-                      Printers zoeken
-                    </button>
-                  </div>
-                </div>
-              )}
-              {service === 'geweigerd' && (
-                <div className="banner banner-warning" style={{ marginTop: 12 }}>
-                  Chrome blokkeert de labelprinter. Klik op het slotje bij het adres, open site-instellingen en zet
-                  lokaal netwerk of loopback op Toestaan.
-                  <div>
-                    <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 8 }} onClick={printersOphalen}>
-                      Printers zoeken
-                    </button>
-                  </div>
-                </div>
-              )}
-              {service === 'uit' && (
-                <div className="banner banner-warning" style={{ marginTop: 12 }}>
-                  {verbindingFout ||
-                    'Geen antwoord van de labelprinter. Laat het venster met node scripts/labelprinter.mjs openstaan.'}{' '}
-                  Blijft het zo, zet bij het slotje lokaal netwerk terug op Vragen of Toestaan en klik opnieuw.
-                  <div>
-                    <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 8 }} onClick={printersOphalen}>
-                      Opnieuw proberen
-                    </button>
-                  </div>
-                </div>
-              )}
-              {service === 'klaar' && !vast && (
-                <p className="hint">Kies de labelprinter en zet die vast. De keuze geldt alleen voor deze computer.</p>
-              )}
-              {service === 'klaar' && (
-                <div className="field" style={{ marginTop: 12, marginBottom: 0 }}>
-                  <label htmlFor="label-anbo-printer">Printer voor ANBO-labels</label>
-                  <select
-                    id="label-anbo-printer"
-                    value={anboPrinter}
-                    onChange={(e) => kiesAnboPrinter(e.target.value)}
-                    disabled={bezigAnbo}
-                  >
-                    <option value="">Zelfde als de labelprinter</option>
-                    {anboPrinter && !toshibaPrinters.includes(anboPrinter) && (
-                      <option value={anboPrinter}>{anboPrinter}</option>
-                    )}
-                    {toshibaPrinters.map((naam) => (
-                      <option key={naam} value={naam}>
-                        {naam}
-                      </option>
-                    ))}
-                  </select>
-                  <div className="hint">
-                    ANBO-labels gaan rechtstreeks over de seriële poort naar de Toshiba (±6 seconden per label). Daarvoor
-                    moet op deze pc de labelprinter-service draaien (start automatisch na inloggen als je
-                    labelprinter-autostart-installeren.cmd eenmaal hebt uitgevoerd). Andere labels blijven naar de
-                    printer hierboven gaan.
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
+      <div className="label-werk">
+        <div className="label-kolom">
           <div className="card">
             <div className="card-pad">
-              {!isLeverancier && (
-                <div className="field">
-                  <label id="label-klant-label">Klant</label>
-                  <div className="label-snelkeuze" role="group" aria-labelledby="label-klant-label">
-                    {LABEL_KLANTEN.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className={'btn btn-secondary btn-sm' + (klant === item.id ? ' is-actief' : '')}
-                        aria-pressed={klant === item.id}
-                        onClick={() => kiesKlant(item.id)}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
               <div className="field">
-                <label htmlFor="label-artikel">Artikel</label>
-                <select
-                  id="label-artikel"
-                  value={dropdownWaarde}
-                  onChange={(e) => kiesUitLijst(e.target.value)}
-                  disabled={(!klant && !isLeverancier) || artikelen.length === 0}
-                >
-                  <option value="">
-                    {!klant && !isLeverancier
-                      ? 'Kies eerst een klant'
-                      : catalogus.length === 0
-                        ? isLeverancier
-                          ? 'Geen artikelen op open inkooporders'
-                          : 'Artikelen laden…'
-                        : 'Kies een artikel'}
-                  </option>
-                  {artikelen.map((a) => (
-                    <option key={a.sleutel} value={a.sleutel}>
-                      {a.artikelnummer}
-                      {a.naam ? ` · ${a.naam}` : ''}
-                    </option>
-                  ))}
-                </select>
-                {isLeverancier && (
-                  <span className="hint">Alleen artikelen van uw open inkooporders bij FMID.</span>
-                )}
+                <label htmlFor="label-zoek">Zoek of scan een label</label>
+                <input
+                  id="label-zoek"
+                  ref={zoekveld}
+                  type="text"
+                  autoComplete="off"
+                  value={term}
+                  onChange={(e) => {
+                    setTerm(e.target.value)
+                    setTreffers([])
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') zoek()
+                  }}
+                  placeholder="Artikelnummer, omschrijving of barcode"
+                  autoFocus
+                />
+                {isLeverancier && <span className="hint">Alleen artikelen van uw open inkooporders bij FMID.</span>}
                 {zonderStickers.length > 0 && (
                   <span className="hint">
                     Nog geen stickergegevens voor {zonderStickers.map((a) => a.artikelnummer).join(', ')}. Neem
@@ -503,24 +356,23 @@ export default function Labels() {
                   </span>
                 )}
               </div>
-              <div className="field">
-                <label htmlFor="label-zoek">Of scan een barcode</label>
-                <input
-                  id="label-zoek"
-                  value={term}
-                  onChange={(e) => setTerm(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') zoek()
-                  }}
-                  placeholder="Scan of typ barcode, artikelnummer of naam"
-                  autoFocus
-                />
-              </div>
-              <button className="btn btn-secondary" type="button" onClick={() => zoek()} disabled={bezig}>
-                {bezig ? 'Zoeken…' : 'Zoek'}
-              </button>
+              {!isLeverancier && (
+                <div className="label-snelkeuze" role="group" aria-label="Klant">
+                  {[{ id: '', label: 'Alle klanten' }, ...LABEL_KLANTEN].map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={'btn btn-secondary btn-sm' + (klant === item.id ? ' is-actief' : '')}
+                      aria-pressed={klant === item.id}
+                      onClick={() => kiesKlant(item.id)}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               {treffers.length > 1 && (
-                <div className="label-keuze" role="listbox" aria-label="Artikelen">
+                <div className="label-keuze" role="group" aria-label="Gevonden artikelen in ERP">
                   {treffers.map((a) => (
                     <button key={a.id} type="button" className="btn btn-ghost btn-sm" onClick={() => kiesArtikel(a)}>
                       {a.artikelnummer} · {a.naam}
@@ -528,75 +380,225 @@ export default function Labels() {
                   ))}
                 </div>
               )}
-              {fout && <div className="banner banner-danger" style={{ marginTop: 12 }}>{fout}</div>}
-              {melding && <div className="banner banner-info" style={{ marginTop: 12 }}>{melding}</div>}
-
-              {artikel && (
-                <>
-                  <h2 style={{ margin: '16px 0 4px' }}>
-                    {artikel.artikelnummer} <span className="hint">{artikel.naam}</span>
-                  </h2>
-                  {labels.length > 1 && (
-                    <div className="label-keuze">
-                      {labels.map((item, i) => (
-                        <button
-                          key={`${item.id}-${item.barcode}`}
-                          type="button"
-                          className={'btn btn-sm ' + (i === labelIndex ? 'btn-primary' : 'btn-secondary')}
-                          onClick={() => setLabelIndex(i)}
-                        >
-                          {verpakkingVan(item)} · {item.aantal} stuks
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {label && (
-                    <div className="label-balk" style={{ marginTop: 8 }}>
-                      <div className="field">
-                        <label htmlFor="label-aantal">Aantal stickers</label>
-                        <input
-                          id="label-aantal"
-                          type="number"
-                          min="1"
-                          max="500"
-                          value={aantal}
-                          onChange={(e) => setAantal(e.target.value)}
-                          style={{ maxWidth: 120 }}
-                        />
-                      </div>
-                      <button className="btn btn-primary" type="button" onClick={afdrukken} disabled={bezigPrint}>
-                        {bezigPrint ? 'Bezig…' : 'Afdrukken'}
-                      </button>
-                    </div>
-                  )}
-                  {label && (
-                    <p className="hint">
-                      {label.soort} · barcode {label.barcode || '—'}
-                      {label.sticker ? ` · sticker ${label.sticker}` : ''}
-                    </p>
-                  )}
-                </>
-              )}
+              <div className="hint label-telling" aria-live="polite">
+                {!geladen
+                  ? 'Labels laden…'
+                  : bezig
+                    ? 'Zoeken…'
+                    : `${regels.length} ${regels.length === 1 ? 'label' : 'labels'}`}
+              </div>
             </div>
+            {regels.length > 0 ? (
+              <LabelTabel
+                regels={regels}
+                gekozen={labelSleutel(label)}
+                metKlant={!klant && !isLeverancier}
+                onKies={kiesRegel}
+              />
+            ) : (
+              geladen && (
+                <div className="empty-state">
+                  {elders > 0 ? (
+                    <>
+                      <p>Niets gevonden bij {klant}.</p>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => kiesKlant('')}>
+                        Toon {elders} bij andere klanten
+                      </button>
+                    </>
+                  ) : isLeverancier && alleRegels.length === 0 ? (
+                    'Geen artikelen op open inkooporders.'
+                  ) : (
+                    'Geen labels gevonden.'
+                  )}
+                </div>
+              )
+            )}
           </div>
         </div>
 
-        <div className="label-voorbeeld">
-          {label ? (
-            <>
-              <div className="etiket-kaart">
-                <LabelVel ref={voorbeeld} label={label} datum={datum} />
+        <div className="label-kolom label-gekozen">
+          {fout && <div className="banner banner-danger">{fout}</div>}
+          {melding && <div className="banner banner-info">{melding}</div>}
+          {artikel && (
+            <div className="card">
+              <div className="card-pad">
+                <h2 style={{ margin: '0 0 4px' }}>
+                  {artikel.artikelnummer} <span className="hint">{artikel.naam}</span>
+                </h2>
+                {labels.length > 1 && (
+                  <div className="label-keuze">
+                    {labels.map((item, i) => (
+                      <button
+                        key={`${item.id}-${item.barcode}`}
+                        type="button"
+                        className={'btn btn-sm ' + (i === labelIndex ? 'btn-primary' : 'btn-secondary')}
+                        onClick={() => setLabelIndex(i)}
+                      >
+                        {verpakkingVan(item)} · {item.aantal} stuks
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {label && (
+                  <div className="label-balk" style={{ marginTop: 8 }}>
+                    <div className="field">
+                      <label htmlFor="label-aantal">Aantal stickers</label>
+                      <input
+                        id="label-aantal"
+                        type="number"
+                        min="1"
+                        max="500"
+                        value={aantal}
+                        onChange={(e) => setAantal(e.target.value)}
+                        style={{ maxWidth: 120 }}
+                      />
+                    </div>
+                    <button className="btn btn-primary" type="button" onClick={afdrukken} disabled={bezigPrint}>
+                      {bezigPrint ? 'Bezig…' : 'Afdrukken'}
+                    </button>
+                  </div>
+                )}
+                {label && (
+                  <p className="hint">
+                    {label.soort} · barcode {label.barcode || '—'}
+                    {label.sticker ? ` · sticker ${label.sticker}` : ''}
+                  </p>
+                )}
               </div>
-              {locatie && (
-                <figure className="etiket-locatie">
-                  <img src={locatie} alt="" />
-                  <figcaption>Plakken: {label.locatie}</figcaption>
-                </figure>
-              )}
-            </>
-          ) : (
-            <div className="empty-state">Zoek een artikel om het label te zien.</div>
+            </div>
           )}
+          <div className="label-voorbeeld">
+            {label ? (
+              <>
+                <div className="etiket-kaart">
+                  <LabelVel ref={voorbeeld} label={label} datum={datum} />
+                </div>
+                {locatie && (
+                  <figure className="etiket-locatie">
+                    <img src={locatie} alt="" />
+                    <figcaption>Plakken: {label.locatie}</figcaption>
+                  </figure>
+                )}
+              </>
+            ) : (
+              <div className="empty-state">Klik op een regel in de tabel om het label te zien.</div>
+            )}
+          </div>
+        </div>
+
+        <div className="card">
+          <div className="card-pad">
+            {vast && !wijzigen ? (
+              <div className="label-balk">
+                <div>
+                  <div className="hint">Labelprinter op deze pc</div>
+                  <strong>{vast}</strong>
+                </div>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setWijzigen(true)}>
+                  Wijzigen
+                </button>
+              </div>
+            ) : (
+              <div className="label-balk">
+                <div className="field">
+                  <label htmlFor="label-printer">Labelprinter op deze pc</label>
+                  <select
+                    id="label-printer"
+                    value={printer}
+                    onChange={(e) => kiesPrinter(e.target.value)}
+                    disabled={service !== 'klaar'}
+                  >
+                    <option value="">
+                      {service === 'klaar' ? 'Kies een printer' : service === 'bezig' ? 'Printers laden…' : 'Nog geen printers'}
+                    </option>
+                    {printer && !printers.includes(printer) && <option value={printer}>{printer}</option>}
+                    {printers.map((naam) => (
+                      <option key={naam} value={naam}>
+                        {naam}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={vastzetten}
+                  disabled={service !== 'klaar' || !printer.trim() || bezigVast}
+                >
+                  {bezigVast ? 'Bezig…' : 'Vastzetten'}
+                </button>
+                {vast && (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setWijzigen(false)}>
+                    Annuleren
+                  </button>
+                )}
+              </div>
+            )}
+            {service === 'wacht' && (
+              <div className="banner banner-warning" style={{ marginTop: 12 }}>
+                Klik op Printers zoeken. Chrome vraagt dan of FMID de labelprinter op deze pc mag bereiken. Kies
+                Toestaan. Laat het venster met <code>node scripts/labelprinter.mjs</code> openstaan.
+                <div>
+                  <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 8 }} onClick={printersOphalen}>
+                    Printers zoeken
+                  </button>
+                </div>
+              </div>
+            )}
+            {service === 'geweigerd' && (
+              <div className="banner banner-warning" style={{ marginTop: 12 }}>
+                Chrome blokkeert de labelprinter. Klik op het slotje bij het adres, open site-instellingen en zet
+                lokaal netwerk of loopback op Toestaan.
+                <div>
+                  <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 8 }} onClick={printersOphalen}>
+                    Printers zoeken
+                  </button>
+                </div>
+              </div>
+            )}
+            {service === 'uit' && (
+              <div className="banner banner-warning" style={{ marginTop: 12 }}>
+                {verbindingFout ||
+                  'Geen antwoord van de labelprinter. Laat het venster met node scripts/labelprinter.mjs openstaan.'}{' '}
+                Blijft het zo, zet bij het slotje lokaal netwerk terug op Vragen of Toestaan en klik opnieuw.
+                <div>
+                  <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 8 }} onClick={printersOphalen}>
+                    Opnieuw proberen
+                  </button>
+                </div>
+              </div>
+            )}
+            {service === 'klaar' && !vast && (
+              <p className="hint">Kies de labelprinter en zet die vast. De keuze geldt alleen voor deze computer.</p>
+            )}
+            {service === 'klaar' && (
+              <div className="field" style={{ marginTop: 12, marginBottom: 0 }}>
+                <label htmlFor="label-anbo-printer">Printer voor ANBO-labels</label>
+                <select
+                  id="label-anbo-printer"
+                  value={anboPrinter}
+                  onChange={(e) => kiesAnboPrinter(e.target.value)}
+                  disabled={bezigAnbo}
+                >
+                  <option value="">Zelfde als de labelprinter</option>
+                  {anboPrinter && !toshibaPrinters.includes(anboPrinter) && (
+                    <option value={anboPrinter}>{anboPrinter}</option>
+                  )}
+                  {toshibaPrinters.map((naam) => (
+                    <option key={naam} value={naam}>
+                      {naam}
+                    </option>
+                  ))}
+                </select>
+                <div className="hint">
+                  ANBO-labels gaan rechtstreeks over de seriële poort naar de Toshiba (±6 seconden per label). Daarvoor
+                  moet op deze pc de labelprinter-service draaien (start automatisch na inloggen als je
+                  labelprinter-autostart-installeren.cmd eenmaal hebt uitgevoerd). Andere labels blijven naar de
+                  printer hierboven gaan.
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

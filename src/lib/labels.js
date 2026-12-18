@@ -52,16 +52,18 @@ export function laadLabelcatalogus() {
   return import('../../scripts/labelgegevens.json').then((mod) => mod.default)
 }
 
-export function artikelSleutel(artikel) {
-  const label = artikel?.labels?.[0]
-  if (!label) return ''
-  return compact(label.artNr || label.id) || String(label.barcode || '')
-}
-
 // Artikelnummers als tekst sorteren, teken voor teken (zoals de artikellijst en
 // Axapta): 122002222 vóór 1282054 vóór 9641022, A010 15 vóór A010 22.
 export function vergelijkArtikelnummer(a, b) {
   return String(a || '').localeCompare(String(b || ''), 'nl', { sensitivity: 'base' })
+}
+
+// Artikelnummer van een label. Zonder artNr volgt het uit de labelcode:
+// PCC2325042112D (doos) en PCC2325042112Z (zak) horen bij 2325042112.
+function labelArtikelnummer(label) {
+  if (label.artNr) return label.artNr
+  const id = String(label.id || '')
+  return id.match(/^PCC(\d+)[DZ]?$/i)?.[1] || id
 }
 
 // Artikelen van één klant, doos en zak bij elkaar, gesorteerd op artikelnummer.
@@ -72,15 +74,15 @@ export function artikelenVoorKlant(lijst, klantId) {
   const groepen = new Map()
   for (const regel of lijst) {
     if (!soorten.has(regel.soort)) continue
-    const nr = compact(regel.artNr || regel.id) || String(regel.barcode || '')
+    const nr = compact(labelArtikelnummer(regel)) || String(regel.barcode || '')
     if (!nr) continue
     if (!groepen.has(nr)) groepen.set(nr, [])
     groepen.get(nr).push(regel)
   }
   return [...groepen.values()]
     .map((groep) => ({
-      sleutel: compact(groep[0].artNr || groep[0].id) || String(groep[0].barcode || ''),
-      artikelnummer: groep[0].artNr || groep[0].id,
+      sleutel: compact(labelArtikelnummer(groep[0])) || String(groep[0].barcode || ''),
+      artikelnummer: labelArtikelnummer(groep[0]),
       naam: groep[0].nl1 || groep[0].type || '',
       labels: groep,
     }))
@@ -161,6 +163,77 @@ export function zoekLabelgegevens(term, lijst) {
     if (groepen.size >= 12) break
   }
   return [...groepen.values()]
+}
+
+// Herkent een label, ook als het ene uit Firestore komt en het andere uit de labellijst.
+export function labelSleutel(label) {
+  return label ? [label.soort, label.id, label.barcode].join('|') : ''
+}
+
+// Eén tabelregel per label, met de zoekteksten alvast klaar.
+export function labelRegels(artikelen) {
+  return artikelen.flatMap((artikel) =>
+    (artikel.labels || []).map((label, index) => {
+      const nummers = [artikel.artikelnummer, label.artNr, label.id, label.type]
+      const klant = klantVanSoort(label.soort)
+      return {
+        key: `${klant}|${artikel.sleutel}|${index}`,
+        sleutel: labelSleutel(label),
+        artikel,
+        label,
+        index,
+        klant,
+        nummers: nummers.map(compact).filter(Boolean),
+        tekst: [...nummers, artikel.naam, label.nl1, label.nl2].join(' ').toLowerCase(),
+      }
+    })
+  )
+}
+
+// Volgorde van de labeltabel: per klant (ANBO eerst), dan op artikelnummer en dan op
+// labelcode (doos vóór zak). Spaties en leestekens tellen niet mee, zodat A1041515
+// (15-15) vóór A104 17-15 staat.
+export function sorteerLabelRegels(regels) {
+  const sleutel = (r) => [r.klant, compact(r.artikel.artikelnummer), String(r.label.id || '')]
+  return regels
+    .map((regel) => ({ regel, s: sleutel(regel) }))
+    .sort((a, b) => {
+      const i = a.s.findIndex((deel, n) => deel !== b.s[n])
+      return i < 0 ? 0 : a.s[i] < b.s[i] ? -1 : 1
+    })
+    .map(({ regel }) => regel)
+}
+
+// Zoekt op (een deel van) het nummer, waarbij spaties, streepjes en een ontbrekende
+// letter vooraan niet uitmaken ("10415" vindt "A104 15-15"), op barcode, of op losse
+// woorden uit de omschrijving. Nummers die met de zoektekst beginnen staan bovenaan.
+export function filterLabelRegels(regels, term) {
+  const q = String(term || '').trim().toLowerCase()
+  if (!q) return regels
+  const c = compact(q)
+  const woorden = q.split(/\s+/)
+  const groepen = [[], [], []]
+  for (const regel of regels) {
+    const { nummers } = regel
+    if (c && nummers.some((n) => n.startsWith(c) || n.replace(/^[a-z]+/, '').startsWith(c))) groepen[0].push(regel)
+    else if (
+      (c && nummers.some((n) => n.includes(c))) ||
+      (/^\d{5,}$/.test(q) && String(regel.label.barcode || '').includes(q))
+    )
+      groepen[1].push(regel)
+    else if (woorden.every((w) => regel.tekst.includes(w))) groepen[2].push(regel)
+  }
+  return groepen.flat()
+}
+
+// Regels met precies deze barcode, anders met precies dit nummer.
+export function exacteLabelRegels(regels, term) {
+  const q = String(term || '').trim()
+  if (!q) return []
+  const opBarcode = regels.filter((r) => String(r.label.barcode) === q)
+  if (opBarcode.length) return opBarcode
+  const c = compact(q)
+  return c ? regels.filter((r) => r.nummers.includes(c)) : []
 }
 
 export function printerNaam() {
